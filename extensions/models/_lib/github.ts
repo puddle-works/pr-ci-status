@@ -22,7 +22,8 @@ export const CLOCK: Clock = {
   limitMs: 7_000,
 };
 
-interface Pull {
+/** A pull request, as GitHub gives it. */
+export interface Pull {
   state: string;
   merged: boolean;
   draft: boolean;
@@ -33,7 +34,8 @@ interface Pull {
   base: { ref: string; repo: { default_branch: string; full_name?: string } };
 }
 
-interface Run {
+/** A workflow run, as GitHub gives it. */
+export interface Run {
   id: number;
   name: string | null;
   workflow_id: number;
@@ -70,6 +72,7 @@ interface CheckRun {
   conclusion: string | null;
   app: { slug: string } | null;
   details_url: string | null;
+  started_at?: string | null;
 }
 
 interface Status {
@@ -79,13 +82,21 @@ interface Status {
 }
 
 /** A check, and where to read more when it is an Actions job. */
-interface Found {
+export interface Found {
   check: Check;
   run?: Run;
+  /** When it started, where GitHub says. */
+  startedAt?: string | null;
   jobId?: number;
   job?: Job;
   /** A whole workflow run: GitHub lists no job for it, or none was read. */
   jobs?: "none" | "not read";
+}
+
+/** A run that a newer one replaced, and its checks. */
+export interface Replaced {
+  run: Run;
+  checks: Found[];
 }
 
 const RETRIES = 3;
@@ -103,7 +114,7 @@ function repoName(repo: string): string {
 }
 
 /** The parsed answer, null when it isn't there, an error for anything else. */
-async function read<T>(get: Get, path: string): Promise<T | null> {
+export async function read<T>(get: Get, path: string): Promise<T | null> {
   const reply = await get(path);
   if (reply.ok) return JSON.parse(reply.text) as T;
   if (reply.status === 404) return null;
@@ -170,7 +181,7 @@ function checkOf(
 }
 
 /** A whole run as one check. */
-function runAsCheck(run: Run, jobs: Found["jobs"]): Found {
+export function runAsCheck(run: Run, jobs: Found["jobs"]): Found {
   const name = run.name ?? "a workflow";
   return {
     check: checkOf({ ...run, name }, name, run.html_url),
@@ -208,6 +219,17 @@ async function latestRun(
   return "unclear";
 }
 
+/** Runs with the same key replace one another. */
+export function runKey(run: Run): string {
+  return `${run.workflow_id} ${run.event} ${run.head_branch}`;
+}
+
+/** Whether `run` was created after `other`. */
+export function isNewer(run: Run, other: Run): boolean {
+  return run.created_at > other.created_at ||
+    run.created_at === other.created_at && run.id > other.id;
+}
+
 /**
  * The newest run of each workflow, event and branch. GitHub keeps the checks of
  * a run that a newer one replaced, and those say nothing about now.
@@ -215,21 +237,22 @@ async function latestRun(
 function newest(runs: Run[]): Set<number> {
   const latest = new Map<string, Run>();
   for (const run of runs) {
-    const key = `${run.workflow_id} ${run.event} ${run.head_branch}`;
+    const key = runKey(run);
     const other = latest.get(key);
-    if (
-      !other || run.created_at > other.created_at ||
-      run.created_at === other.created_at && run.id > other.id
-    ) latest.set(key, run);
+    if (!other || isNewer(run, other)) latest.set(key, run);
   }
   return new Set([...latest.values()].map((r) => r.id));
 }
 
-async function commitChecks(
+/**
+ * The checks of a commit. `found` leaves out those of replaced runs, which
+ * `replaced` has.
+ */
+export async function commitChecks(
   get: Get,
   repo: string,
   sha: string,
-): Promise<{ found: Found[]; unread: string[] }> {
+): Promise<{ found: Found[]; unread: string[]; replaced: Replaced[] }> {
   const unread: string[] = [];
   const CHECKS = "its checks";
   const orNamed = <T>(path: string, key: string, name: string) =>
@@ -261,18 +284,21 @@ async function commitChecks(
   const byId = new Map(runs.map((r) => [r.id, r]));
   const seen = new Set<number>();
   const found: Found[] = [];
+  const replaced = new Map<number, Replaced>(
+    runs.filter((r) => !current.has(r.id)).map((
+      r,
+    ) => [r.id, { run: r, checks: [] }]),
+  );
   for (const c of checkRuns) {
     const link = c.app?.slug === "github-actions"
       ? /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(c.details_url ?? "")
       : null;
     const run = link ? byId.get(Number(link[1])) : undefined;
-    if (run) {
-      seen.add(run.id);
-      if (!current.has(run.id)) continue;
-    }
-    found.push({
+    if (run) seen.add(run.id);
+    (replaced.get(run?.id ?? -1)?.checks ?? found).push({
       check: checkOf(c, run?.name ?? "", c.details_url ?? ""),
       run,
+      startedAt: c.started_at,
       jobId: link ? Number(link[2]) : undefined,
     });
   }
@@ -301,7 +327,7 @@ async function commitChecks(
       );
     }
   }
-  return { found, unread };
+  return { found, unread, replaced: [...replaced.values()] };
 }
 
 function jobsOf(
@@ -654,7 +680,8 @@ async function settled(
   return now;
 }
 
-const noRepo = (repo: string): Item[] => [{
+/** The answer when the repository isn't there. */
+export const noRepo = (repo: string): Item[] => [{
   kind: "notFound",
   repo,
   text: `${repo} was not found, or gh's account can't see it.`,

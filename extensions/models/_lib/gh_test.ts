@@ -34,7 +34,7 @@ Deno.test("gh: every call is a GET through gh api (AC6)", async () => {
   ]);
 });
 
-Deno.test("gh: nothing else in the extension starts a program (AC6)", async () => {
+Deno.test("gh: nothing else in the extension starts a program, but the git that reads origin (AC6)", async () => {
   const models = new URL("../", import.meta.url);
   const starts: string[] = [];
   for (const dir of [models, new URL("_lib/", models)]) {
@@ -48,7 +48,14 @@ Deno.test("gh: nothing else in the extension starts a program (AC6)", async () =
       }
     }
   }
-  assertEquals(starts, ["gh.ts"]);
+  assertEquals(starts.sort(), ["gh.ts", "origin.ts"]);
+  const origin = await Deno.readTextFile(new URL("_lib/origin.ts", models));
+  assertEquals(origin.match(/Deno\.Command\([^,]*/g), [
+    'Deno.Command("git"',
+  ]);
+  assertEquals(origin.match(/await git\(.*/g), [
+    'await git(["remote", "get-url", "origin"]);',
+  ]);
 });
 
 Deno.test("gh: only paths of a repository are read", async () => {

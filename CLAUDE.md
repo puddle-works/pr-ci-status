@@ -101,7 +101,7 @@ None.
 
 ## Output
 
-One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way.
+One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way. A third method lists the checks of one pull request, by its number, in the GitHub repository of the current folder's origin: each with its state and link, failing first, and an overall verdict with the head SHA.
 
 ## Out of scope
 
@@ -116,6 +116,10 @@ settings above do not name.
 ## How it is built
 
 - `_lib/gh.ts`: the one way to GitHub. `_lib/github.ts`: what the answers say.
+- `_lib/checks.ts`: `listChecks`' answer. It starts from the same reading, with
+  rules of its own for runs a newer one replaced. `_lib/origin.ts`: the current
+  folder's repository; nothing git prints may leave that file, as an address
+  can hold a token.
 - `_lib/log.ts`, `_lib/mask.ts`, `_lib/cause.ts`: reading a log. Their patterns
   have two lists of tests, what must match and what must not: add to both.
 - Tests use a stand-in for GitHub and made-up names, never live calls.
@@ -128,7 +132,16 @@ These phrases were agreed for this app:
 - "why did puddle-works/puddleworks-factory pr 205 fail": PR 205's state, each failed check, and for each failed job its step, error lines and likely cause, plus whether main fails the same way.
 - "why is puddle-works/puddleworks-factory main failing": The default branch's failed jobs in the latest run of each workflow, each with its step, error lines and likely cause.
 
-Two recipes answer them, written by hand because the third phrase has no
+Request `f46bf74b-a5b9-4e86-b5a6-24b63883f9a3` (`spec/requests/`) added:
+
+- "check CI on PR 9" and "check CI on PR 159": each check on that PR's head commit
+  in the current folder's repository, with its state and link, failing first, and
+  the verdict. With none: "That PR has no CI checks."
+
+`workflows/workflow-check-ci-recipe.yaml` answers those with `listChecks`. Its
+answer is one item, because the recipe engine shows only the first 20.
+
+Two recipes answer the first three, written by hand because the third phrase has no
 number: `workflows/workflow-pr-ci-status-recipe.yaml` calls `run`, and
 `workflows/workflow-branch-ci-status-recipe.yaml` calls `explainDefaultBranch`.
 The manifest is labelled `effects-read`, so the router answers without asking:

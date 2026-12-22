@@ -1,0 +1,29 @@
+id: 59acbf53-6b68-4b1f-b672-7934bbc94cec
+name: "@puddleworks/check-ci-recipe"
+description: "List the CI checks of a pull request in the current folder's GitHub repository, with one verdict, without calling a model."
+version: 1
+tags:
+  puddle: "true"
+  maxReruns: "5"
+  maxWallClock: "5m"
+  puddlerouterRecipe: '{"id":"check-ci","extension":"@puddleworks/pr-ci-status","pattern":"check ci on pr #?(\\d+)(?: ?[?.!]+)?","dataName":"checks","inputs":{"number":{"capture":1,"as":"int"}},"each":{"path":"items","line":"{text}"},"template":"{lines}","empty":"That PR has no CI checks.","source":{"url":"http://127.0.0.1:3002/requests/f46bf74b-a5b9-4e86-b5a6-24b63883f9a3","version":2}}'
+
+inputs:
+  type: object
+  properties:
+    number:
+      type: integer
+      description: "The pull request's number."
+  required:
+    - number
+
+jobs:
+  - name: main
+    steps:
+      - name: list
+        task:
+          type: model_method
+          modelIdOrName: pr-ci-status-model
+          methodName: listChecks
+          inputs:
+            number: ${{ inputs.number }}

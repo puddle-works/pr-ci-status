@@ -21,9 +21,16 @@
  * @module
  */
 import { z } from "npm:zod@4";
-import { reader } from "./_lib/gh.ts";
+import {
+  type ChecksAnswer,
+  ChecksAnswerSchema,
+  listPullRequestChecks,
+  sentence,
+} from "./_lib/checks.ts";
+import { type Get, reader } from "./_lib/gh.ts";
 import { explainBranch, explainPullRequest } from "./_lib/github.ts";
 import { type Item, ItemSchema } from "./_lib/items.ts";
+import { folderRepo } from "./_lib/origin.ts";
 
 /** Settings fixed once per model instance by the builder, not the person running it. */
 export const GlobalArgsSchema = z.object({});
@@ -63,6 +70,18 @@ export const BranchResultSchema = z.object({
 /** One answer about a default branch, as written to the branch resource. */
 export type BranchResult = z.infer<typeof BranchResultSchema>;
 
+/** Arguments for `listChecks`: only the number, as the folder says which repository. */
+export const ListArgsSchema = RunArgsSchema.pick({ number: true });
+/** The input of one question about a pull request's checks. */
+export type ListArgs = z.infer<typeof ListArgsSchema>;
+
+/** One list of a pull request's checks, as written to the checks resource. */
+export const ChecksResultSchema = ChecksAnswerSchema.extend({
+  ranAt: z.iso.datetime(),
+});
+/** One list of a pull request's checks, as written to the checks resource. */
+export type ChecksResult = z.infer<typeof ChecksResultSchema>;
+
 /** Explains one pull request: its state, its checks and each failed job. */
 export function run(args: RunArgs, _settings: GlobalArgs): Promise<Item[]> {
   return explainPullRequest(reader(), args.repo, args.number);
@@ -73,8 +92,32 @@ export function explainDefaultBranch(args: BranchArgs): Promise<Item[]> {
   return explainBranch(reader(), args.repo);
 }
 
+/** Lists the checks of a pull request in the current folder's repository. */
+export async function listChecks(
+  { number }: ListArgs,
+  from: { folder: () => Promise<string | null>; github: Get } = {
+    folder: () => folderRepo(),
+    github: reader(),
+  },
+): Promise<ChecksAnswer> {
+  const repo = await from.folder();
+  if (repo === null) {
+    return sentence(
+      "noRepository",
+      "",
+      number,
+      "This folder's origin is not a GitHub repository, so there is no PR to look up.",
+    );
+  }
+  return await listPullRequestChecks(from.github, repo, number);
+}
+
 /** What the methods call. Tests swap these to check the wiring without the real behaviour. */
-export const behaviour = { run, explainDefaultBranch };
+export const behaviour = {
+  run,
+  explainDefaultBranch,
+  listChecks: (args: ListArgs): Promise<ChecksAnswer> => listChecks(args),
+};
 
 interface MethodContext {
   globalArgs: GlobalArgs;
@@ -87,10 +130,18 @@ interface MethodContext {
   logger?: { info: (msg: string, props: Record<string, unknown>) => void };
 }
 
-/** The `@puddleworks/pr-ci-status` model: `run` for a pull request, `explainDefaultBranch` for the default branch. */
+/** The `@puddleworks/pr-ci-status` model: `run` for a pull request, `explainDefaultBranch` for the default branch, `listChecks` for the checks of a pull request in the current folder's repository. */
 export const model = {
   type: "@puddleworks/pr-ci-status",
-  version: "2026.12.22.1",
+  version: "2026.12.22.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.22.2",
+      description:
+        "Adds listChecks. The settings, the other methods and their records are unchanged. No data migration required.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -104,6 +155,13 @@ export const model = {
       description:
         "One record per question about a default branch: the latest run of each workflow there, and each failed job explained as for a pull request.",
       schema: BranchResultSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+    },
+    checks: {
+      description:
+        "One record per list of a pull request's checks: the repository, head SHA, verdict and counts, and every check with its state and link, failed first.",
+      schema: ChecksResultSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
     },
@@ -144,6 +202,27 @@ export const model = {
           ranAt: new Date().toISOString(),
         };
         const handle = await context.writeResource("branch", "branch", result);
+        return { dataHandles: [handle] };
+      },
+    },
+    listChecks: {
+      description:
+        "For a pull request in the GitHub repository of the current folder's origin, list every check of its head commit with its state and link, failed first, and say whether all passed, some failed or some are still running. Reads only, and reads no logs.",
+      arguments: ListArgsSchema,
+      execute: async (args: ListArgs, context: MethodContext) => {
+        context.logger?.info(
+          "Listing the checks of pull request {number} in this folder's repository",
+          { ...args },
+        );
+        const answer = await behaviour.listChecks(args);
+        context.logger?.info("Answered with verdict {verdict}", {
+          verdict: answer.verdict,
+        });
+        const result: ChecksResult = {
+          ...answer,
+          ranAt: new Date().toISOString(),
+        };
+        const handle = await context.writeResource("checks", "checks", result);
         return { dataHandles: [handle] };
       },
     },

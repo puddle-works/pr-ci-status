@@ -5,12 +5,16 @@
  *
  * @module
  */
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
 import { assertSpyCallArgs, stub } from "jsr:@std/testing@1.0.21/mock";
+import { parse } from "jsr:@std/yaml@1";
+import type { ChecksAnswer } from "./_lib/checks.ts";
 import {
   behaviour,
   BranchResultSchema,
+  ChecksResultSchema,
   type GlobalArgs,
+  listChecks,
   model,
   ResultSchema,
   RunArgsSchema,
@@ -129,4 +133,77 @@ Deno.test("both methods log their start and end, without what a log said", async
   await model.methods.explainDefaultBranch.execute({ repo: "a/b" }, context);
   assertEquals(logged.length, 4);
   assertEquals(JSON.stringify(logged).includes(secret), false);
+});
+
+const ANSWER: ChecksAnswer = {
+  repo: "example-owner/widgets",
+  number: 9,
+  headSha: "12c00df501ca9ad674eb5c9efb5d321140d0201b",
+  verdict: "passed",
+  counts: { failed: 0, pending: 0, passed: 1, skipped: 0 },
+  items: [{ text: "from GitHub", checks: [] }],
+};
+
+Deno.test("listChecks takes only a number, and writes one checks resource", async () => {
+  using list = stub(
+    behaviour,
+    "listChecks",
+    () => Promise.resolve(ANSWER),
+  );
+  assertEquals(
+    Object.keys(model.methods.listChecks.arguments.shape),
+    ["number"],
+  );
+  const writes: Array<{ specName: string; name: string; data: unknown }> = [];
+  const logged: unknown[] = [];
+  const out = await model.methods.listChecks.execute({ number: 9 }, {
+    globalArgs: SETTINGS,
+    writeResource: (specName, name, data) => {
+      writes.push({ specName, name, data });
+      return Promise.resolve({ name });
+    },
+    logger: { info: (msg, props) => void logged.push([msg, props]) },
+  });
+  assertSpyCallArgs(list, 0, [{ number: 9 }]);
+  assertEquals(out.dataHandles, [{ name: "checks" }]);
+  assertEquals(writes.map((w) => [w.specName, w.name]), [["checks", "checks"]]);
+  assertEquals(ChecksResultSchema.safeParse(writes[0].data).success, true);
+  assertEquals(logged.length, 2);
+  assertEquals(JSON.stringify(logged).includes("from GitHub"), false);
+});
+
+Deno.test("listChecks looks in the current folder's repository", async () => {
+  const paths: string[] = [];
+  const answer = await listChecks({ number: 9 }, {
+    folder: () => Promise.resolve("example-owner/widgets"),
+    github: (path) => {
+      paths.push(path);
+      return Promise.resolve({ ok: false, status: 404, message: "" });
+    },
+  });
+  assertEquals(paths[0], "repos/example-owner/widgets/pulls/9");
+  assertEquals(answer.verdict, "notFound");
+});
+
+Deno.test("listChecks outside a GitHub checkout says so, and asks GitHub nothing", async () => {
+  const answer = await listChecks({ number: 9 }, {
+    folder: () => Promise.resolve(null),
+    github: () => Promise.reject(new Error("asked GitHub")),
+  });
+  assertEquals(answer.verdict, "noRepository");
+  assertEquals(
+    answer.items[0].text,
+    "This folder's origin is not a GitHub repository, so there is no PR to look up.",
+  );
+});
+
+Deno.test("the versions agree, and existing instances carry on", async () => {
+  const manifest = parse(
+    await Deno.readTextFile(new URL("../../manifest.yaml", import.meta.url)),
+  ) as { version: string; workflows: string[] };
+  assertEquals(model.version, manifest.version);
+  const last = model.upgrades.at(-1)!;
+  assertEquals(last.toVersion, manifest.version);
+  assertEquals(last.upgradeAttributes({ a: 1 }), { a: 1 });
+  assertStringIncludes(manifest.workflows.join(), "check-ci-recipe");
 });

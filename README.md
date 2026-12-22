@@ -25,11 +25,17 @@ Your builder will give you a one-line command to run it. It asks for the values 
 You can also ask about the default branch on its own: the failed jobs in the
 latest run of each workflow there.
 
+Or list the checks of a pull request in the repository of the folder you are in:
+every check with its state (failed, pending, passed or skipped) and link, failed
+first, and whether all passed, some failed or it is still running. This reads no
+logs. A cancelled check counts as failed; one that waits for someone is pending.
+
 With [puddlerouter](https://swamp-club.com/extensions/@puddleworks/puddlerouter),
 type one of these instead ("main" means the default branch, whatever its name):
 
 - `why did OWNER/NAME pr 205 fail`
 - `why is OWNER/NAME main failing`
+- `check CI on PR 9` (in a checkout of the repository)
 
 ### Good to know
 
@@ -45,6 +51,19 @@ type one of these instead ("main" means the default branch, whatever its name):
 - GitHub deletes logs after a while (90 days unless the repository says
   otherwise). The failed step is still given.
 - Workflows GitHub runs by itself, such as Dependabot's, count like any other.
+
+For `check CI on PR`:
+
+- It looks only at the folder's `origin`, on github.com: in a fork's checkout,
+  that is the fork. An ssh host alias is not recognised.
+- The answer is as of now; it doesn't wait for pending checks.
+- When a newer run of a workflow replaces an older one, the older one's failed
+  check is left out once the newer run passed or skipped the check of the same
+  name, as `gh pr checks` does. If the older run is started again and passes
+  after the newer one failed, the answer stays "some failed".
+- An older run that still waits for an approval keeps it "still running".
+- `why did … fail` leaves out every check of a replaced run, so when two runs
+  overlap it can say "Every check passed." while `check CI on PR` doesn't.
 
 ## For the builder
 
@@ -75,6 +94,13 @@ Ask about the default branch:
 
 ```bash
 swamp behavior run pr-ci-status-model explainDefaultBranch --input repo=<repo>
+```
+
+List the checks of a pull request, in a checkout of its repository (add
+`--repo-dir` with the folder swamp runs in):
+
+```bash
+swamp behavior run pr-ci-status-model listChecks --input number=<number>
 ```
 
 Test it:

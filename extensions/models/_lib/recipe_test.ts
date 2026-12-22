@@ -1,5 +1,5 @@
 /**
- * Tests for the phrases the two recipes answer.
+ * Tests for the phrases the recipes answer.
  *
  * @module
  */
@@ -66,5 +66,42 @@ Deno.test("recipe: other questions go past both", async () => {
     ]
   ) {
     for (const { pieces } of both) assertEquals(pieces(phrase), null, phrase);
+  }
+});
+
+Deno.test("recipe: the agreed check phrases match, with or without a closing mark", async () => {
+  const { pieces, tag } = await recipe("check-ci");
+  for (const mark of MARKS) {
+    for (const number of ["9", "159"]) {
+      assertEquals(pieces(`check CI on PR ${number}${mark}`), [number]);
+      assertEquals(pieces(`Check ci on pr #${number}${mark}`), [number]);
+    }
+  }
+  assertEquals(tag.empty, "That PR has no CI checks.");
+  assertEquals(tag.dataName, "checks");
+  assertEquals(tag.inputs, { number: { capture: 1, as: "int" } });
+});
+
+Deno.test("recipe: other questions go past the check phrase, and no phrase is two recipes'", async () => {
+  const mine = await recipe("check-ci");
+  const others = [
+    await recipe("pr-ci-status"),
+    await recipe("branch-ci-status"),
+  ];
+  for (
+    const phrase of [
+      "check CI on PR",
+      "check CI on PR abc",
+      "check CI on PR 9 and merge it",
+      "check CI on PR 9 in example-owner/widgets",
+      "check CI on main",
+      "please check CI on PR 9",
+      "check PR 9",
+      "why did example-owner/widgets pr 9 fail",
+      "why is example-owner/widgets main failing",
+    ]
+  ) assertEquals(mine.pieces(phrase), null, phrase);
+  for (const { pieces } of others) {
+    assertEquals(pieces("check CI on PR 9"), null);
   }
 });
