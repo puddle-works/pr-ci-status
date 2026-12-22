@@ -43,12 +43,10 @@ async function readEnd(stream: ReadableStream<Uint8Array>): Promise<string> {
   return await new Blob(chunks as BlobPart[]).text();
 }
 
-/** Runs the real gh, without a shell, and stops it at the time limit. */
-export const runGh: Runner = async (args, signal) => {
-  let child: Deno.ChildProcess;
+function startGh(args: string[]): Deno.ChildProcess {
   try {
     // swamp-quality-ignore deno-command: reading GitHub with the user's own gh login is what this extension does; arguments are a list, never a shell line
-    child = new Deno.Command("gh", {
+    return new Deno.Command("gh", {
       args,
       env: {
         GH_PROMPT_DISABLED: "1",
@@ -68,6 +66,15 @@ export const runGh: Runner = async (args, signal) => {
     }
     throw error;
   }
+}
+
+/** Runs the real gh, without a shell, and stops it at the time limit. */
+export async function runGh(
+  args: string[],
+  signal?: AbortSignal,
+  start: (args: string[]) => Deno.ChildProcess = startGh,
+): Promise<Ended> {
+  const child = start(args);
   let timedOut = false;
   const stop = () => {
     try {
@@ -93,7 +100,7 @@ export const runGh: Runner = async (args, signal) => {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);
   }
-};
+}
 
 /** Lets `limit` calls run at once and queues the rest. */
 function taking(limit: number) {

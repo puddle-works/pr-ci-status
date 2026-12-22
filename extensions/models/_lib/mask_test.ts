@@ -39,6 +39,14 @@ const HOLDS_A_SECRET: Array<[string, string]> = [
   ["Authorization in JSON", `error {"Authorization": "ApiKey ${fill(20)}"}`],
   ["env value without a digit", "CLIENT_SECRET=correcthorsebattery"],
   ["env dump without a digit", "  CLIENT_SECRET: correcthorsebattery"],
+  ["spaces round the =", "client_secret = correcthorsebattery"],
+  ["env value with a bracket", "CLIENT_SECRET=correct(horse)battery"],
+  ["short env value", "CLIENT_SECRET=hunter2"],
+  ["storage key", `STORAGE_KEY=${fill(40)}`],
+  ["signing key", "SIGNING_KEY=correcthorsebattery"],
+  ["encryption key", "ENCRYPTION_KEY=correcthorsebattery"],
+  ["shared key", "SHARED_KEY=correcthorsebattery"],
+  ["token in a URL's query", "GET /x?token=correcthorsebattery failed"],
   ["short password name", "error: DB_PASS=hunter2hunter"],
   [
     "connection string",
@@ -72,6 +80,14 @@ const FINE = [
   "TOKEN=undefined",
   "CLIENT_SECRET=$SECRET_FROM_VAULT",
   "tests_pass: 1234, tests_fail: 1",
+  "tests_pass: 100%",
+  "first_pass: 0.98",
+  "error: Unexpected token=EndOfFile at 3",
+  "token=process.env.GITHUB_TOKEN",
+  "MY_TOKEN=process.env.GITHUB_TOKEN",
+  "MAX_TOKEN=1024",
+  "Authorization: Bearer $GITHUB_TOKEN",
+  "Authorization: token ${{ secrets.SOME_LONG_NAME_1 }}",
   "error: 12 pass, 1 fail",
   "error: bypass=permitted",
   "error: secret: something else went wrong",
@@ -161,4 +177,34 @@ Deno.test("mask: a private key with headers is hidden to its end", () => {
     ...Array(7).fill(HIDDEN),
     "error: after",
   ]);
+});
+
+Deno.test("mask: a private key printed with a prefix is hidden, whatever comes between", () => {
+  const key = (word: string, kind: string) =>
+    `app-1  | -----${word} ${kind}${"PRIV" + "ATE"} KEY${
+      kind === "PGP " ? " BLOCK" : ""
+    }-----`;
+  const body = (n: number) => `app-1  | ${fill(n)}`;
+  const rsa = [
+    key("BEGIN", "RSA "),
+    body(64),
+    "db-1   | ready",
+    body(64),
+    body(20),
+    key("END", "RSA "),
+  ];
+  const pgp = [
+    key("BEGIN", "PGP "),
+    "app-1  | Version: GnuPG v2",
+    "app-1  |",
+    body(64),
+    body(12),
+    key("END", "PGP "),
+  ];
+  for (const lines of [rsa, pgp]) {
+    assertEquals(hideSecrets([...lines, "error: after"]), [
+      ...lines.map(() => HIDDEN),
+      "error: after",
+    ]);
+  }
 });

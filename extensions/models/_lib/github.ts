@@ -333,7 +333,7 @@ class Late extends Error {
  * The same reader for one question: it asks for a page once, and gives up on
  * what isn't back when the time is over. What is still under way then stops.
  */
-function until(github: Get, ms: number) {
+export function until(github: Get, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stop = new AbortController();
   const over = new Promise<never>((_, giveUp) => {
@@ -498,7 +498,7 @@ async function explainJob(
   ];
   if (unsure) {
     words.push(
-      "  Another step failed in the same second: these lines may be from the other.",
+      "  More than one command failed here: these lines may be from the other.",
     );
   }
   if (kept.leftOut > 0) {

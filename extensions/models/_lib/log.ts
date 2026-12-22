@@ -65,7 +65,7 @@ const RUN = /^##\[group\]Run /;
 export interface StepOutput {
   command: string[];
   output: string[];
-  /** Another step failed in the same second, so this may be that one's. */
+  /** More than one command failed in the step's time: this may be the other. */
   unsure: boolean;
 }
 

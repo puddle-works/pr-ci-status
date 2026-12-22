@@ -22,7 +22,7 @@ const SHAPES = [
   /\bAIza[A-Za-z0-9_-]{30,}/,
   /\bey[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
   // An Authorization header, whatever its scheme.
-  /\bauthorization["']?\s*[:=]\s*["']?(?:(?:token|basic|bearer|digest|negotiate|apikey|api-key)\s+(?!\*{3})[^\s"',;]{8,}|(?:[A-Za-z-]+\s+)?(?:(?=[^\s"',;]*\d)[^\s"',;*]{8,}|[^\s"',;*]{16,}))/i,
+  /\bauthorization["']?\s*[:=]\s*["']?(?:(?:token|basic|bearer|digest|negotiate|apikey|api-key)\s+(?!\*{3}|\$|<|\{\{)[^\s"',;]{8,}|(?:[A-Za-z-]+\s+)?(?!\$|<|\{\{)(?:(?=[^\s"',;]*\d)[^\s"',;*]{8,}|[^\s"',;*]{16,}))/i,
   /\b(?:bearer|basic)\s+[A-Za-z0-9+/._~-]{16,}/i,
   // A login in a URL: user:password@, or one long token as the user.
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:(?!\*{3})[^\s/@]+@/i,
@@ -31,7 +31,7 @@ const SHAPES = [
 
 /** A named value: `DB_PASSWORD=…`, `"api_key": "…"`, `--token …`. */
 const NAMED =
-  /(?:^|[^A-Za-z0-9])[A-Za-z0-9_-]*?(password|passwd|passphrase|pwd|(?<=[_-])pass|secret|token|(?:api|access|private|account|signing|encryption|shared)[_-]?key|credentials?)["']?(\s*[:=]\s*|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"',;]+))/gi;
+  /(?:^|[^A-Za-z0-9])[A-Za-z0-9_-]*?(password|passwd|passphrase|pwd|(?<=[_-])pass|secret|token|(?:api|access|private|account|storage|signing|encryption|shared)[_-]?key|credentials?)["']?(\s*[:=]\s*|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"',;]+))/gi;
 
 /** Words that follow such a name in an ordinary message. */
 const ORDINARY =
@@ -39,6 +39,10 @@ const ORDINARY =
 
 const KEY_START = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
+/** A place where a value is kept, not the value. */
+const IN_CODE =
+  /^(?:process\.env|import\.meta|env|secrets|vars|os\.environ)\b[.[]/;
+
 /** What can stand between a key's first and last line. */
 const IN_KEY =
   /^\s*[A-Za-z0-9+/=]*\s*$|[A-Za-z0-9+/]{40,}|^\s*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): /;
@@ -57,7 +61,7 @@ function namesASecret(line: string): boolean {
       !/[A-Za-z0-9]/.test(value)
     ) continue;
     // `tests_pass: 12` is a count.
-    if (/^pass$/i.test(m[1]) && /^\d+$/.test(value)) continue;
+    if (/^pass$/i.test(m[1]) && /^[\d.]+%?$/.test(value)) continue;
     const isPassword = /^pass|^pwd/i.test(m[1]);
     // `--token abc`: only after a flag does a space stand for `=`.
     if (!/[:=]/.test(m[2])) {
@@ -69,12 +73,22 @@ function namesASecret(line: string): boolean {
       continue;
     }
     if (isPassword && value.length >= 4) return true;
+    // `NAME=value`, `some_name = value` and a line that is only `NAME: value`
+    // are settings, whatever the value looks like. `token=value` is only one in
+    // a URL's query: elsewhere it is mostly code or a parser's message.
+    const name = m[0].slice(0, m[0].indexOf(m[2], m[0].search(/[A-Za-z0-9]/)))
+      .replace(/^[^A-Za-z0-9?&]+|["']$/g, "");
+    if (IN_CODE.test(value)) continue;
+    if (/^[A-Z][A-Z0-9_]*$/.test(name) && m[2] === "=") {
+      if (value.length >= 6 && !/^\d+$/.test(value)) return true;
+      continue;
+    }
     if (value.length < 8) continue;
     if (/\d/.test(value) || quoted !== undefined) return true;
-    // `NAME=value` with no spaces, or a line that is only `NAME: value`, is a
-    // setting. A call such as `token=getToken()` is code.
-    const setting = m[2] === "=" || /^\s*[A-Z][A-Z0-9_]*: \S+\s*$/.test(line);
-    if (setting && !/[()]/.test(value)) return true;
+    const alone = /^\s*[A-Z][A-Z0-9_]*: \S+\s*$/.test(line);
+    const compound = /[A-Za-z0-9][_-][A-Za-z]/.test(name) && /=/.test(m[2]);
+    const inQuery = /^[?&]/.test(m[0]);
+    if ((alone || compound || inQuery) && !/[()]/.test(value)) return true;
   }
   return false;
 }
@@ -89,11 +103,13 @@ function holdsSecret(line: string): boolean {
  * Give it whole lines in order: a private key runs over several.
  */
 export function hideSecrets(lines: string[]): string[] {
+  const lastEnd = lines.findLastIndex((l) => KEY_END.test(l));
   let inKey = false;
-  return lines.map((line) => {
+  return lines.map((line, i) => {
     if (KEY_START.test(line)) inKey = true;
-    // The start was only mentioned, or the log was cut: this is not a key.
-    else if (inKey && !KEY_END.test(line) && !IN_KEY.test(line)) inKey = false;
+    // With no end to come, the start was only mentioned or the log was cut:
+    // the key stops where a line can't be part of one.
+    else if (inKey && i > lastEnd && !IN_KEY.test(line)) inKey = false;
     const hide = inKey || holdsSecret(line);
     if (KEY_END.test(line)) inKey = false;
     return hide ? HIDDEN : line;

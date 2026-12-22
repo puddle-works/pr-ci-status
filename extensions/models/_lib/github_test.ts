@@ -10,7 +10,12 @@ import {
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import type { Get, Reply } from "./gh.ts";
-import { type Clock, explainBranch, explainPullRequest } from "./github.ts";
+import {
+  type Clock,
+  explainBranch,
+  explainPullRequest,
+  until,
+} from "./github.ts";
 
 const R = "example-owner/widgets";
 const SHA = "12c00df501ca9ad674eb5c9efb5d321140d0201b";
@@ -953,10 +958,51 @@ Deno.test("in time: what is still under way is told to stop", async () => {
   assertEquals(signals.map((s) => s.aborted), [true]);
 });
 
-Deno.test("a neighbouring step that failed in the same second is mentioned", async () => {
+Deno.test("two commands that failed in the step's time are mentioned", async () => {
   const twice = LOG.replaceAll("14:59:20", "14:59:19") + "\n" + LOG;
   const { text } = await ask(
     oneFailure({ [`repos/${R}/actions/jobs/100/logs`]: twice }),
   );
-  assertStringIncludes(text, "these lines may be from the other");
+  assertStringIncludes(text, "More than one command failed here");
+});
+
+Deno.test("in time: calls under way stop at the limit, and when the question is done", async () => {
+  const hang = () => {
+    const signals: AbortSignal[] = [];
+    const get: Get = (_, signal) => {
+      signals.push(signal!);
+      return new Promise(() => {});
+    };
+    return { get, signals };
+  };
+  const atLimit = hang();
+  const late = until(atLimit.get, 5);
+  await assertRejects(() => late.get("x"), Error, "did not answer in time");
+  assertEquals(atLimit.signals.map((s) => s.aborted), [true]);
+  late.clear();
+
+  const done = hang();
+  const time = until(done.get, 60_000);
+  time.get("x").catch(() => {});
+  assertEquals(done.signals.map((s) => s.aborted), [false]);
+  time.clear();
+  assertEquals(done.signals.map((s) => s.aborted), [true]);
+});
+
+Deno.test("a later page that is missing is not passed over", async () => {
+  const at = `repos/${R}/commits/${SHA}/check-runs`;
+  const { text } = await ask(withChecks([], {
+    [`${at}?per_page=100&page=1`]: {
+      total_count: 150,
+      check_runs: [check(1, 10)],
+    },
+    [`${at}?per_page=100&page=2`]: { ok: false, status: 404, message: "x" },
+  }));
+  assertStringIncludes(text, "Not fully read: its checks");
+});
+
+Deno.test("AC4: when pull requests' runs fill main's list, it says so", async () => {
+  const full = Array.from({ length: 100 }, (_, i) => run(3_000 + i));
+  const { text } = await ask(oneFailure({ [MAIN]: runs(...full) }));
+  assertStringIncludes(text, "could not be told from pull requests'");
 });

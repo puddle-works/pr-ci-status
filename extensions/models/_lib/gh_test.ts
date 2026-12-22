@@ -4,7 +4,7 @@
  * @module
  */
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { type Ended, reader } from "./gh.ts";
+import { type Ended, reader, runGh } from "./gh.ts";
 
 const ended = (over: Partial<Ended> = {}): Ended => ({
   code: 0,
@@ -149,4 +149,28 @@ Deno.test("gh: when the time is over, running calls are told and queued ones nev
   const results = await calls;
   assertEquals(told.length, 8);
   assertEquals(results.every((r) => r.status === "rejected"), true);
+});
+
+Deno.test("gh: the program itself is ended when the time is over", async () => {
+  const killed: string[] = [];
+  let end = (_: { code: number }) => {};
+  const empty = () => new Blob([]).stream();
+  const child = {
+    status: new Promise<{ code: number }>((done) => end = done),
+    stdout: empty(),
+    stderr: empty(),
+    kill: (signal: string) => {
+      killed.push(signal);
+      end({ code: 137 });
+    },
+  };
+  const over = new AbortController();
+  const running = runGh(
+    ["api"],
+    over.signal,
+    () => child as unknown as Deno.ChildProcess,
+  );
+  over.abort();
+  assertEquals((await running).code, 137);
+  assertEquals(killed, ["SIGKILL"]);
 });

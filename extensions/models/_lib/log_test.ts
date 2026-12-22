@@ -273,3 +273,20 @@ Deno.test("log: when the name can't tell them apart, it says it is unsure", () =
     false,
   );
 });
+
+Deno.test("log: the tail of the step before, without its Run line, is not taken", () => {
+  const cut = stepOutput(
+    readLog(stamped("2026-12-10T14:59:19.000Z", [
+      "error: from the step before",
+      "##[error]Process completed with exit code 1.",
+      "##[group]Run ./the-real-one",
+      "##[endgroup]",
+      "error: from the failed step",
+      "##[error]Process completed with exit code 2.",
+    ])),
+    SAME_SECOND,
+    "Check it",
+  );
+  assertEquals(cut.output[0], "error: from the failed step");
+  assertEquals(cut.unsure, false);
+});
