@@ -105,3 +105,28 @@ Deno.test("explainDefaultBranch writes one branch resource with the repo it was 
   assertEquals(writes.map((w) => w.specName), ["branch"]);
   assertEquals(BranchResultSchema.safeParse(writes[0].data).success, true);
 });
+
+Deno.test("both methods log their start and end, without what a log said", async () => {
+  const secret = "from-a-log";
+  const item = { kind: "notFound" as const, repo: "a/b", text: secret };
+  using _run = stub(behaviour, "run", () => Promise.resolve([item]));
+  using _explain = stub(
+    behaviour,
+    "explainDefaultBranch",
+    () => Promise.resolve([item]),
+  );
+  const logged: unknown[] = [];
+  const context = {
+    globalArgs: SETTINGS,
+    writeResource: (_: string, name: string) => Promise.resolve({ name }),
+    logger: {
+      info: (msg: string, props: Record<string, unknown>) => {
+        logged.push([msg, props]);
+      },
+    },
+  };
+  await model.methods.run.execute({ repo: "a/b", number: 1 }, context);
+  await model.methods.explainDefaultBranch.execute({ repo: "a/b" }, context);
+  assertEquals(logged.length, 4);
+  assertEquals(JSON.stringify(logged).includes(secret), false);
+});

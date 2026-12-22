@@ -30,7 +30,7 @@ interface Pull {
   mergeable_state: string;
   html_url: string;
   head: { sha: string };
-  base: { ref: string; repo: { default_branch: string } };
+  base: { ref: string; repo: { default_branch: string; full_name?: string } };
 }
 
 interface Run {
@@ -84,8 +84,8 @@ interface Found {
   run?: Run;
   jobId?: number;
   job?: Job;
-  /** A workflow run with no jobs at all. */
-  noJobs?: boolean;
+  /** A whole workflow run: GitHub lists no job for it, or none was read. */
+  jobs?: "none" | "not read";
 }
 
 const RETRIES = 3;
@@ -112,23 +112,27 @@ async function read<T>(get: Get, path: string): Promise<T | null> {
   );
 }
 
-/** Every entry of a paged list. */
-async function readAll<T>(get: Get, path: string, key: string): Promise<T[]> {
+/** Every entry of a paged list; `cut` is told when there are more. */
+async function readAll<T>(
+  get: Get,
+  path: string,
+  key: string,
+  cut: () => void = () => {},
+): Promise<T[]> {
   const at = (n: number) =>
     `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE}&page=${n}`;
   type Page = { total_count: number } & Record<string, unknown>;
   const list = (page: Page | null) => (page?.[key] ?? []) as T[];
   const first = await read<Page>(get, at(1));
-  const pages = Math.min(
-    MOST_PAGES,
-    Math.ceil((first?.total_count ?? 0) / PAGE),
-  );
+  const all = Math.ceil((first?.total_count ?? 0) / PAGE);
+  const pages = Math.min(MOST_PAGES, all);
   const rest = await Promise.all(
     Array.from(
       { length: Math.max(0, pages - 1) },
       (_, i) => read<Page>(get, at(i + 2)),
     ),
   );
+  if (all > pages || rest.includes(null)) cut();
   return [first, ...rest].flatMap(list);
 }
 
@@ -165,26 +169,48 @@ function checkOf(
   };
 }
 
-/** A run with no jobs, as a check of its own: GitHub lists none for it. */
-function runAsCheck(run: Run): Found {
+/** A whole run as one check. */
+function runAsCheck(run: Run, jobs: Found["jobs"]): Found {
   const name = run.name ?? "a workflow";
   return {
     check: checkOf({ ...run, name }, name, run.html_url),
     run,
-    noJobs: true,
+    jobs,
   };
 }
 
-/** Runs of the branch itself: not a pull request's, nor a fork's. */
-function ownRun(repo: string) {
-  return (run: Run) =>
-    !/^pull_request(?:_target)?$/.test(run.event) &&
-    run.head_repository?.full_name.toLowerCase() === repo.toLowerCase();
+/**
+ * A workflow's latest run on a branch: not a pull request's, nor a fork's.
+ * "unclear" when those fill all that was read.
+ */
+async function latestRun(
+  get: Get,
+  repo: string,
+  workflowId: number,
+  branch: string,
+  query = "",
+): Promise<Run | "none" | "unclear"> {
+  for (const size of [30, PAGE]) {
+    const page = await read<{ workflow_runs: Run[] }>(
+      get,
+      `repos/${repo}/actions/workflows/${workflowId}/runs?branch=${
+        encodeURIComponent(branch)
+      }${query}&per_page=${size}`,
+    );
+    const runs = page?.workflow_runs ?? [];
+    const own = runs.find((run) =>
+      !/^pull_request(?:_target)?$/.test(run.event) &&
+      run.head_repository?.full_name.toLowerCase() === repo.toLowerCase()
+    );
+    if (own) return own;
+    if (runs.length < size) return "none";
+  }
+  return "unclear";
 }
 
 /**
- * The newest run of each workflow, event and branch. GitHub keeps the checks of a run
- * that a newer one replaced, and those say nothing about now.
+ * The newest run of each workflow, event and branch. GitHub keeps the checks of
+ * a run that a newer one replaced, and those say nothing about now.
  */
 function newest(runs: Run[]): Set<number> {
   const latest = new Map<string, Run>();
@@ -205,30 +231,29 @@ async function commitChecks(
   sha: string,
 ): Promise<{ found: Found[]; unread: string[] }> {
   const unread: string[] = [];
-  const orNamed = <T>(work: Promise<T[]>, name: string) =>
-    orLate(work, (): T[] => {
-      unread.push(name);
-      return [];
-    });
+  const CHECKS = "its checks";
+  const orNamed = <T>(path: string, key: string, name: string) =>
+    orLate(
+      readAll<T>(get, path, key, () => unread.push(name)),
+      (): T[] => {
+        unread.push(name);
+        return [];
+      },
+    );
   const [checkRuns, statuses, runs] = await Promise.all([
-    orNamed(
-      readAll<CheckRun>(
-        get,
-        `repos/${repo}/commits/${sha}/check-runs`,
-        "check_runs",
-      ),
-      "its checks",
+    orNamed<CheckRun>(
+      `repos/${repo}/commits/${sha}/check-runs`,
+      "check_runs",
+      CHECKS,
     ),
-    orNamed(
-      readAll<Status>(get, `repos/${repo}/commits/${sha}/status`, "statuses"),
+    orNamed<Status>(
+      `repos/${repo}/commits/${sha}/status`,
+      "statuses",
       "its older-style statuses",
     ),
-    orNamed(
-      readAll<Run>(
-        get,
-        `repos/${repo}/actions/runs?head_sha=${sha}`,
-        "workflow_runs",
-      ),
+    orNamed<Run>(
+      `repos/${repo}/actions/runs?head_sha=${sha}`,
+      "workflow_runs",
       "its workflow runs",
     ),
   ]);
@@ -270,13 +295,22 @@ async function commitChecks(
     });
   }
   for (const run of runs) {
-    if (current.has(run.id) && !seen.has(run.id)) found.push(runAsCheck(run));
+    if (current.has(run.id) && !seen.has(run.id)) {
+      found.push(
+        runAsCheck(run, unread.includes(CHECKS) ? "not read" : "none"),
+      );
+    }
   }
   return { found, unread };
 }
 
-function jobsOf(get: Get, repo: string, run: number): Promise<Job[]> {
-  return readAll<Job>(get, `repos/${repo}/actions/runs/${run}/jobs`, "jobs");
+function jobsOf(
+  get: Get,
+  repo: string,
+  run: number,
+  cut?: () => void,
+): Promise<Job[]> {
+  return readAll(get, `repos/${repo}/actions/runs/${run}/jobs`, "jobs", cut);
 }
 
 /** The step that failed; for a job stopped at its limit, the one it was in. */
@@ -297,12 +331,16 @@ class Late extends Error {
 
 /**
  * The same reader for one question: it asks for a page once, and gives up on
- * what isn't back when the time is over.
+ * what isn't back when the time is over. What is still under way then stops.
  */
-function until(get: Get, ms: number) {
+function until(github: Get, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = new AbortController();
   const over = new Promise<never>((_, giveUp) => {
-    timer = setTimeout(() => giveUp(new Late()), ms);
+    timer = setTimeout(() => {
+      giveUp(new Late());
+      stop.abort();
+    }, ms);
   });
   over.catch(() => {});
   const within = <T>(work: Promise<T>): Promise<T> => {
@@ -310,15 +348,22 @@ function until(get: Get, ms: number) {
     work.catch(() => {});
     return Promise.race([work, over]);
   };
+  const again: Get = (path) => within(github(path, stop.signal));
   const asked = new Map<string, Promise<Reply>>();
+  const get: Get = (path) => {
+    const answer = asked.get(path) ?? again(path);
+    asked.set(path, answer);
+    return answer;
+  };
   return {
-    get: ((path) => {
-      const answer = asked.get(path) ?? get(path);
-      asked.set(path, answer);
-      return within(answer);
-    }) as Get,
+    get,
+    /** Asks for a page anew. */
+    again,
     within,
-    clear: () => clearTimeout(timer),
+    clear: () => {
+      clearTimeout(timer);
+      stop.abort();
+    },
   };
 }
 
@@ -342,14 +387,19 @@ async function onDefaultBranch(
   step: string,
 ): Promise<string> {
   try {
-    const page = await read<{ workflow_runs: Run[] }>(
+    const run = await latestRun(
       get,
-      `repos/${repo}/actions/workflows/${workflowId}/runs?branch=${
-        encodeURIComponent(branch)
-      }&status=completed&per_page=30`,
+      repo,
+      workflowId,
+      branch,
+      "&status=completed",
     );
-    const run = page?.workflow_runs.find(ownRun(repo));
-    if (!run) return `${branch} has no finished run of this workflow.`;
+    if (run === "unclear") {
+      return `${branch}'s own runs could not be told from pull requests'.`;
+    }
+    if (run === "none") {
+      return `${branch} has no finished run of this workflow.`;
+    }
     const latest = `${branch}'s latest run (${run.created_at.slice(0, 10)})`;
     const jobs = await jobsOf(get, repo, run.id);
     if (jobs.length === 0) return `${latest} never started.`;
@@ -420,6 +470,7 @@ async function explainJob(
 
   let log: FailedJob["log"] = "read";
   let command: string[] = [];
+  let unsure = false;
   let kept: { lines: string[]; leftOut: number } = { lines: [], leftOut: 0 };
   if (reply === null) log = "late";
   else if (!reply.ok) {
@@ -428,8 +479,9 @@ async function explainJob(
     const cut = stepOutput(readLog(reply.text), {
       startedAt: failed?.started_at ?? null,
       completedAt: failed?.completed_at ?? null,
-    });
+    }, failed?.name);
     command = cut.command;
+    unsure = cut.unsure;
     kept = errorLines(cut.output);
   }
   const cause = likelyCause({
@@ -444,6 +496,11 @@ async function explainJob(
     }. Likely cause: ${cause}.`,
     ...kept.lines.map((l) => `    ${l}`),
   ];
+  if (unsure) {
+    words.push(
+      "  Another step failed in the same second: these lines may be from the other.",
+    );
+  }
   if (kept.leftOut > 0) {
     words.push(`    (${kept.leftOut} more error lines left out of the middle)`);
   }
@@ -500,7 +557,9 @@ async function explainChecks(
       kind: "failedCheck",
       name: f.check.name,
       url: f.check.url,
-      text: f.noJobs
+      text: f.jobs === "not read"
+        ? `${f.check.name} failed. Its jobs were not read. ${f.check.url}`
+        : f.jobs === "none"
         ? `${f.check.name} never started: GitHub ran no job for this workflow. ${f.check.url}`
         : `${f.check.name} failed. It isn't a GitHub Actions job, so there is no log to read. ${f.check.url}`
           .trim(),
@@ -531,9 +590,9 @@ async function explainChecks(
     items.push({
       kind: "unread",
       names: unread,
-      text: `Not read in time: ${
+      text: `Not fully read: ${
         unread.join(", ")
-      }. There may be more to know, so ask again.`,
+      }. There may be more to know: ask again, or look on GitHub.`,
     });
   }
   const skipped = having("skipped").length;
@@ -608,26 +667,28 @@ export async function explainPullRequest(
   number: number,
   clock: Clock = CLOCK,
 ): Promise<Item[]> {
-  const repo = repoName(name);
+  const asked = repoName(name);
   if (!Number.isInteger(number) || number < 1) {
     throw new Error(`${number} is not a pull request's number`);
   }
-  const path = `repos/${repo}/pulls/${number}`;
+  const path = `repos/${asked}/pulls/${number}`;
   const time = until(github, clock.limitMs);
   const get = time.get;
   try {
     const first = await read<Pull>(get, path);
     if (!first) {
-      if (!await read(get, `repos/${repo}`)) return noRepo(repo);
+      if (!await read(get, `repos/${asked}`)) return noRepo(asked);
       return [{
         kind: "notFound",
-        repo,
-        text: `Pull request ${number} was not found in ${repo}.`,
+        repo: asked,
+        text: `Pull request ${number} was not found in ${asked}.`,
       }];
     }
+    // GitHub answers for a renamed repository's old name too.
+    const repo = first.base.repo.full_name ?? asked;
     const [pull, { found, summary, items }] = await Promise.all([
       orLate(
-        time.within(settled(github, path, first, clock)),
+        time.within(settled(time.again, path, first, clock)),
         () => first,
       ),
       commitChecks(get, repo, first.head.sha).then(async (
@@ -684,53 +745,53 @@ export async function explainBranch(
   name: string,
   clock: Clock = CLOCK,
 ): Promise<Item[]> {
-  const repo = repoName(name);
+  const asked = repoName(name);
   const time = until(github, clock.limitMs);
   const get = time.get;
   try {
-    const about = await read<{ default_branch: string; html_url: string }>(
-      get,
-      `repos/${repo}`,
-    );
-    if (!about) return noRepo(repo);
+    const about = await read<
+      { default_branch: string; html_url: string; full_name?: string }
+    >(get, `repos/${asked}`);
+    if (!about) return noRepo(asked);
+    // GitHub answers for a renamed repository's old name too.
+    const repo = about.full_name ?? asked;
     const branch = about.default_branch;
+    const unread: string[] = [];
     const workflows = await readAll<
       { id: number; name: string; state: string }
     >(
       get,
       `repos/${repo}/actions/workflows`,
       "workflows",
+      () => unread.push("its workflows"),
     );
-    const unread: string[] = [];
     const latest = (await Promise.all(
       workflows.filter((w) => w.state === "active").map(async (w) => {
-        const page = await orLate(
-          read<{ workflow_runs: Run[] }>(
-            get,
-            `repos/${repo}/actions/workflows/${w.id}/runs?branch=${
-              encodeURIComponent(branch)
-            }&per_page=30`,
-          ),
-          () => {
-            unread.push(cleanText(w.name));
-            return null;
-          },
+        const run = await orLate(
+          latestRun(get, repo, w.id, branch),
+          () => "unclear" as const,
         );
-        const run = page?.workflow_runs.find(ownRun(repo));
-        return run ? { ...run, name: w.name } : undefined;
+        if (run === "unclear") unread.push(cleanText(w.name));
+        return typeof run === "string" ? undefined : { ...run, name: w.name };
       }),
     )).filter((r) => r !== undefined);
     const found = (await Promise.all(latest.map(async (run) => {
       // Nothing in it needs explaining, and a big repository has many.
       if (resultOf(run.status, run.conclusion) === "passed") {
-        return [runAsCheck(run)];
+        return [runAsCheck(run, "not read")];
       }
-      const jobs = await orLate(jobsOf(get, repo, run.id), () => {
+      const missed = () => {
         unread.push(cleanText(run.name));
-        return null;
-      });
-      if (jobs === null) return [];
-      if (jobs.length === 0) return [runAsCheck(run)];
+      };
+      const jobs = await orLate(
+        jobsOf(get, repo, run.id, missed),
+        () => "late" as const,
+      );
+      if (jobs === "late") {
+        missed();
+        return [runAsCheck(run, "not read")];
+      }
+      if (jobs.length === 0) return [runAsCheck(run, "none")];
       return jobs.map((job): Found => ({
         check: checkOf(job, run.name, job.html_url),
         run,

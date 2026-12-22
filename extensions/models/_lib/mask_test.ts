@@ -33,6 +33,19 @@ const HOLDS_A_SECRET: Array<[string, string]> = [
   ["URL password", "fatal: https://alex:hunter2hunter@example.com/x failed"],
   ["URL token as user", `fatal: https://${fill(24)}@example.com/x failed`],
   ["database URL", "error: postgres://app:s3cretpw@db.example.com/app"],
+  ["Authorization with a scheme", `Authorization: token ${fill(40)}`],
+  ["Authorization, plain", `authorization: ${fill(24)}`],
+  ["Authorization, letters only", "Authorization: token correcthorsebattery"],
+  ["Authorization in JSON", `error {"Authorization": "ApiKey ${fill(20)}"}`],
+  ["env value without a digit", "CLIENT_SECRET=correcthorsebattery"],
+  ["env dump without a digit", "  CLIENT_SECRET: correcthorsebattery"],
+  ["short password name", "error: DB_PASS=hunter2hunter"],
+  [
+    "connection string",
+    `error: AccountName=app;${"Account" + "Key"}=${
+      fill(40)
+    }==;EndpointSuffix=x`,
+  ],
   ["password=", "error: login failed password=hunter2"],
   ["password: a plain word", "error: password: hunter"],
   ["a word that starts like a message", "error: password: wrong-horse"],
@@ -50,6 +63,18 @@ const HOLDS_A_SECRET: Array<[string, string]> = [
 ];
 
 const FINE = [
+  "error: authorization: required scope is missing",
+  "error: Authorization: permission denied for this user",
+  "Authorization: ***",
+  "Authorization: token ***",
+  "error: const token = getTokenFromStore()",
+  "error: if (token === expectedValue) failed",
+  "TOKEN=undefined",
+  "CLIENT_SECRET=$SECRET_FROM_VAULT",
+  "tests_pass: 1234, tests_fail: 1",
+  "error: 12 pass, 1 fail",
+  "error: bypass=permitted",
+  "error: secret: something else went wrong",
   "error: Found 1 not formatted file in 143 files",
   "fatal: bad object 12c00df501ca9ad674eb5c9efb5d321140d0201b",
   "error: expected sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
@@ -108,4 +133,32 @@ Deno.test("mask: a key body whose start was cut off is hidden too", () => {
     hideSecrets([`${fill(63)}/`, "error: after"]),
     [HIDDEN, "error: after"],
   );
+});
+
+Deno.test("mask: a line that only mentions a private key doesn't hide what follows", () => {
+  const start = `-----BEGIN RSA ${"PRIV" + "ATE"} KEY-----`;
+  const lines = [
+    `error: expected a file that starts with ${start}`,
+    "error: Found 1 not formatted file",
+    "done",
+  ];
+  assertEquals(hideSecrets(lines), [HIDDEN, lines[1], lines[2]]);
+});
+
+Deno.test("mask: a private key with headers is hidden to its end", () => {
+  const key = (word: string) => `-----${word} RSA ${"PRIV" + "ATE"} KEY-----`;
+  const lines = [
+    key("BEGIN"),
+    "Proc-Type: 4,ENCRYPTED",
+    "DEK-Info: AES-128-CBC,00",
+    "",
+    fill(64),
+    "abcd",
+    key("END"),
+    "error: after",
+  ];
+  assertEquals(hideSecrets(lines), [
+    ...Array(7).fill(HIDDEN),
+    "error: after",
+  ]);
 });

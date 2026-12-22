@@ -61,34 +61,49 @@ const ERROR_MARK = "##[error]";
 const EXIT = /^##\[error\]Process completed with exit code \d+\.?$/;
 const RUN = /^##\[group\]Run /;
 
+/** What a failed step ran and printed. */
+export interface StepOutput {
+  command: string[];
+  output: string[];
+  /** Another step failed in the same second, so this may be that one's. */
+  unsure: boolean;
+}
+
 /**
  * The command a failed step ran and what it printed, up to its last error.
  * Steps can share a second, so the step's times only narrow the log down; the
- * step itself runs from its "Run" group to its error.
+ * step itself runs from its "Run" group to its error. When two of those
+ * failed, the step's name tells which, if it is the command.
  */
 export function stepOutput(
   log: LogLine[],
   step: StepTimes,
-): { command: string[]; output: string[] } {
+  name = "",
+): StepOutput {
   const from = step.startedAt ? Date.parse(step.startedAt) : -Infinity;
   // The end is cut to the second, so it takes in that whole second.
   const to = step.completedAt ? Date.parse(step.completedAt) + 1000 : Infinity;
   const within = log.filter((l) => l.at === null || l.at >= from && l.at < to)
     .map((l) => l.text);
 
-  const first = within.findIndex((t) => t.startsWith(ERROR_MARK));
+  const starts = within.flatMap((t, i) => i === 0 || RUN.test(t) ? [i] : []);
+  const parts = starts.map((start, i) => ({
+    start,
+    end: starts[i + 1] ?? within.length,
+  })).filter(({ start, end }) =>
+    within.slice(start, end).some((t) => t.startsWith(ERROR_MARK))
+  );
+  // One without its "Run" line began before this step did.
+  const whole = parts.filter(({ start }) => RUN.test(within[start]));
+  const byName = whole.find(({ start }) =>
+    within[start] === `##[group]${name}`
+  );
+  const part = byName ?? whole[0] ?? parts[0];
   let start = 0;
   let end = within.length;
-  if (first >= 0) {
-    for (let i = first; i >= 0; i--) {
-      if (RUN.test(within[i])) {
-        start = i;
-        break;
-      }
-    }
-    end = first + 1;
-    for (let i = first; i < within.length; i++) {
-      if (i > first && RUN.test(within[i])) break;
+  if (part) {
+    start = part.start;
+    for (let i = start; i < part.end; i++) {
       if (within[i].startsWith(ERROR_MARK)) end = i + 1;
       if (EXIT.test(within[i])) break;
     }
@@ -109,6 +124,7 @@ export function stepOutput(
     output: body.filter((t) =>
       t.trim() !== "" && !/^##\[(?:group|endgroup|debug)\]/.test(t)
     ),
+    unsure: !byName && whole.length > 1,
   };
 }
 

@@ -784,7 +784,7 @@ Deno.test("in time: a list that isn't back is named, and nothing is called passe
       SHORT,
     );
     assertStringIncludes(text, `PR 7 in ${R}: open`);
-    assertStringIncludes(text, `Not read in time: ${says}`);
+    assertStringIncludes(text, `Not fully read: ${says}`);
     assertEquals(/Every check|No checks have run/.test(text), false, text);
   }
 });
@@ -805,7 +805,7 @@ Deno.test("in time: a workflow whose run isn't back is named, and nothing is cal
     [`repos/${R}/actions/workflows/2/runs`]: HANGS,
   });
   const { text } = await askBranch(pages, SHORT);
-  assertStringIncludes(text, "Not read in time: nightly");
+  assertStringIncludes(text, "Not fully read: nightly");
   assertEquals(text.includes("Every check passed."), false);
 });
 
@@ -846,4 +846,117 @@ Deno.test("AC7: the jobs of a workflow that passed are not read", async () => {
   const items = await explainBranch(get, R, QUICK);
   assertStringIncludes(items[0].text, "Every check passed.");
   assertEquals(paths.filter((p) => p.includes("/jobs")), []);
+});
+
+const NEW = "example-owner/gadgets";
+
+Deno.test("a renamed repository: its runs count under the new name", async () => {
+  const about = { default_branch: "main", html_url: "", full_name: NEW };
+  const renamed = (r: Record<string, unknown>) => ({
+    ...r,
+    head_repository: { full_name: NEW },
+  });
+  const both = (path: string, page: Page): Record<string, Page> => ({
+    [`repos/${R}${path}`]: page,
+    [`repos/${NEW}${path}`]: page,
+  });
+  const main = runs(renamed(onMain({ conclusion: "failure" })));
+  const mainJobs = jobs(job(200));
+  const branchPages = {
+    ...both("", about),
+    ...both("/actions/workflows", {
+      total_count: 1,
+      workflows: [{ id: 1, name: "ci", state: "active" }],
+    }),
+    ...both("/actions/workflows/1/runs", main),
+    ...both("/actions/runs/20/jobs", mainJobs),
+    ...both("/actions/jobs/200/logs", LOG),
+  };
+  const { text } = await askBranch(branchPages);
+  assertStringIncludes(text, "1 of 1 workflows failed");
+
+  const pages = {
+    ...both(
+      "/pulls/7",
+      pull({
+        base: { ref: "main", repo: { default_branch: "main", full_name: NEW } },
+      }),
+    ),
+    ...both(`/commits/${SHA}/check-runs`, checks(check(1, 10, FAILED))),
+    ...both(`/commits/${SHA}/status`, NO_STATUSES),
+    ...both("/actions/runs", runs(run(10, { conclusion: "failure" }))),
+    ...both("/actions/runs/10/jobs", jobs(job(1))),
+    ...both("/actions/jobs/1/logs", LOG),
+    ...both("/actions/workflows/1/runs", main),
+    ...both("/actions/runs/20/jobs", mainJobs),
+  };
+  assertStringIncludes(
+    (await ask(pages)).text,
+    "failed the same job at the same step",
+  );
+});
+
+Deno.test("more checks than are read: it says so, and nothing is called passed", async () => {
+  const { text } = await ask(withChecks([], {
+    [`repos/${R}/commits/${SHA}/check-runs`]: {
+      total_count: 1_100,
+      check_runs: [check(1, 10)],
+    },
+  }));
+  assertStringIncludes(text, "Not fully read: its checks");
+  assertEquals(text.includes("Every check passed."), false);
+});
+
+Deno.test("in time: a failed run is not said to have never started when the checks aren't back", async () => {
+  const { text } = await ask(
+    withChecks([], {
+      [`repos/${R}/commits/${SHA}/check-runs`]: HANGS,
+      [`repos/${R}/actions/runs`]: runs(run(10, { conclusion: "failure" })),
+    }),
+    SHORT,
+  );
+  assertStringIncludes(text, "ci failed. Its jobs were not read.");
+  assertEquals(text.includes("never started"), false);
+});
+
+Deno.test("AC7: pull requests from forks that fill the list don't hide the branch's own run", async () => {
+  const others = Array.from(
+    { length: 30 },
+    (_, i) => run(1_000 + i, { event: "pull_request", head_branch: "main" }),
+  );
+  const at = `repos/${R}/actions/workflows/1/runs`;
+  const more = (page: Page) => ({
+    ...branch({ ci: [] }),
+    [`${at}?branch=main&per_page=30`]: runs(...others),
+    [`${at}?branch=main&per_page=100`]: page,
+    [`repos/${R}/actions/runs/20/jobs`]: jobs(job(1)),
+    [`repos/${R}/actions/jobs/1/logs`]: LOG,
+  });
+  const found = await askBranch(
+    more(runs(...others, onMain({ conclusion: "failure" }))),
+  );
+  assertStringIncludes(found.text, "1 of 1 workflows failed");
+
+  const full = Array.from({ length: 100 }, (_, i) => run(2_000 + i));
+  const unread = await askBranch(more(runs(...full)));
+  assertStringIncludes(unread.text, "Not fully read: ci");
+  assertEquals(/No workflow has run|Every check/.test(unread.text), false);
+});
+
+Deno.test("in time: what is still under way is told to stop", async () => {
+  const signals: AbortSignal[] = [];
+  const get: Get = (_, signal) => {
+    signals.push(signal!);
+    return new Promise(() => {});
+  };
+  await assertRejects(() => explainPullRequest(get, R, 7, SHORT));
+  assertEquals(signals.map((s) => s.aborted), [true]);
+});
+
+Deno.test("a neighbouring step that failed in the same second is mentioned", async () => {
+  const twice = LOG.replaceAll("14:59:20", "14:59:19") + "\n" + LOG;
+  const { text } = await ask(
+    oneFailure({ [`repos/${R}/actions/jobs/100/logs`]: twice }),
+  );
+  assertStringIncludes(text, "these lines may be from the other");
 });

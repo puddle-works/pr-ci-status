@@ -126,3 +126,27 @@ Deno.test("gh: at most eight calls run at once", async () => {
   );
   assertEquals(most, 8);
 });
+
+Deno.test("gh: when the time is over, running calls are told and queued ones never start", async () => {
+  const over = new AbortController();
+  const told: boolean[] = [];
+  const get = reader((_, signal) =>
+    new Promise((done) =>
+      signal?.addEventListener("abort", () => {
+        told.push(true);
+        done(ended({ code: 143 }));
+      })
+    )
+  );
+  const calls = Promise.allSettled(
+    Array.from(
+      { length: 20 },
+      (_, i) => get(`repos/a/b/pulls/${i}`, over.signal),
+    ),
+  );
+  await Promise.resolve();
+  over.abort();
+  const results = await calls;
+  assertEquals(told.length, 8);
+  assertEquals(results.every((r) => r.status === "rejected"), true);
+});

@@ -83,6 +83,8 @@ interface MethodContext {
     name: string,
     data: Record<string, unknown>,
   ) => Promise<{ name: string }>;
+  /** swamp's log; tests may leave it out. */
+  logger?: { info: (msg: string, props: Record<string, unknown>) => void };
 }
 
 /** The `@puddleworks/pr-ci-status` model: `run` for a pull request, `explainDefaultBranch` for the default branch. */
@@ -112,7 +114,13 @@ export const model = {
         "For a GitHub pull request, or a repository's default branch on its own, answer its state, each check with its result, and for each failed job the failed step, the error lines from its log and a likely cause from a fixed list, without calling a model or changing anything on GitHub.",
       arguments: RunArgsSchema,
       execute: async (args: RunArgs, context: MethodContext) => {
+        context.logger?.info("Reading pull request {number} of {repo}", {
+          ...args,
+        });
         const items = await behaviour.run(args, context.globalArgs);
+        context.logger?.info("Answered with {items} items", {
+          items: items.length,
+        });
         const result: Result = { args, items, ranAt: new Date().toISOString() };
         const handle = await context.writeResource("result", "result", result);
         return { dataHandles: [handle] };
@@ -123,7 +131,13 @@ export const model = {
         "For a repository's default branch, explain each failed job in the latest run of each workflow: the failed step, its error lines and a likely cause. Reads only.",
       arguments: BranchArgsSchema,
       execute: async (args: BranchArgs, context: MethodContext) => {
+        context.logger?.info("Reading the default branch of {repo}", {
+          ...args,
+        });
         const items = await behaviour.explainDefaultBranch(args);
+        context.logger?.info("Answered with {items} items", {
+          items: items.length,
+        });
         const result: BranchResult = {
           args,
           items,

@@ -116,7 +116,7 @@ Deno.test("log: a step with no times uses the log's first error", () => {
 
 Deno.test("log: an empty log gives nothing", () => {
   const cut = stepOutput(readLog(""), step(null, null));
-  assertEquals(cut, { command: [], output: [] });
+  assertEquals(cut, { command: [], output: [], unsure: false });
   assertEquals(errorLines(cut.output), { lines: [], leftOut: 0 });
 });
 
@@ -241,4 +241,35 @@ Deno.test("error lines: a secret is hidden, also past the cut of a long line", (
   const long = errorLines([`error: ${"x ".repeat(400)}`]).lines[0];
   assertEquals(long.length, 300);
   assertEquals(long.endsWith("…"), true);
+});
+
+const NEIGHBOURS = readLog(stamped("2026-12-10T14:59:19.000Z", [
+  "##[group]Run ./allowed-to-fail",
+  "./allowed-to-fail",
+  "shell: /usr/bin/bash -e {0}",
+  "##[endgroup]",
+  "error: from the step before",
+  "##[error]Process completed with exit code 1.",
+  "##[group]Run ./the-real-one",
+  "./the-real-one",
+  "shell: /usr/bin/bash -e {0}",
+  "##[endgroup]",
+  "error: from the failed step",
+  "##[error]Process completed with exit code 2.",
+]));
+const SAME_SECOND = step("2026-12-10T14:59:19Z", "2026-12-10T14:59:20Z");
+
+Deno.test("log: of two steps that fail in one second, the one named is taken", () => {
+  const cut = stepOutput(NEIGHBOURS, SAME_SECOND, "Run ./the-real-one");
+  assertEquals(cut.command, ["./the-real-one"]);
+  assertEquals(cut.output[0], "error: from the failed step");
+  assertEquals(cut.unsure, false);
+});
+
+Deno.test("log: when the name can't tell them apart, it says it is unsure", () => {
+  assertEquals(stepOutput(NEIGHBOURS, SAME_SECOND, "Check it").unsure, true);
+  assertEquals(
+    stepOutput(readLog(FORMAT), SAME_SECOND, "Format").unsure,
+    false,
+  );
 });

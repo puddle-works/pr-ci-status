@@ -21,6 +21,8 @@ const SHAPES = [
   /\bglpat-[A-Za-z0-9_-]{16,}/,
   /\bAIza[A-Za-z0-9_-]{30,}/,
   /\bey[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
+  // An Authorization header, whatever its scheme.
+  /\bauthorization["']?\s*[:=]\s*["']?(?:(?:token|basic|bearer|digest|negotiate|apikey|api-key)\s+(?!\*{3})[^\s"',;]{8,}|(?:[A-Za-z-]+\s+)?(?:(?=[^\s"',;]*\d)[^\s"',;*]{8,}|[^\s"',;*]{16,}))/i,
   /\b(?:bearer|basic)\s+[A-Za-z0-9+/._~-]{16,}/i,
   // A login in a URL: user:password@, or one long token as the user.
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:(?!\*{3})[^\s/@]+@/i,
@@ -29,7 +31,7 @@ const SHAPES = [
 
 /** A named value: `DB_PASSWORD=…`, `"api_key": "…"`, `--token …`. */
 const NAMED =
-  /(?:^|[^A-Za-z0-9])[A-Za-z0-9_-]*?(password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)["']?(\s*[:=]\s*|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"',;]+))/gi;
+  /(?:^|[^A-Za-z0-9])[A-Za-z0-9_-]*?(password|passwd|passphrase|pwd|(?<=[_-])pass|secret|token|(?:api|access|private|account|signing|encryption|shared)[_-]?key|credentials?)["']?(\s*[:=]\s*|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"',;]+))/gi;
 
 /** Words that follow such a name in an ordinary message. */
 const ORDINARY =
@@ -37,6 +39,9 @@ const ORDINARY =
 
 const KEY_START = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
+/** What can stand between a key's first and last line. */
+const IN_KEY =
+  /^\s*[A-Za-z0-9+/=]*\s*$|[A-Za-z0-9+/]{40,}|^\s*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): /;
 /** One full line of a key's body, when its first line isn't there. */
 const KEY_BODY =
   /^\s*(?=\S*[a-z])(?=\S*[A-Z])(?=\S*\d)[A-Za-z0-9+/]{60,}={0,2}\s*$/;
@@ -51,6 +56,8 @@ function namesASecret(line: string): boolean {
       ORDINARY.test(value.replace(/[.,;:!)\]}]+$/, "")) ||
       !/[A-Za-z0-9]/.test(value)
     ) continue;
+    // `tests_pass: 12` is a count.
+    if (/^pass$/i.test(m[1]) && /^\d+$/.test(value)) continue;
     const isPassword = /^pass|^pwd/i.test(m[1]);
     // `--token abc`: only after a flag does a space stand for `=`.
     if (!/[:=]/.test(m[2])) {
@@ -62,9 +69,12 @@ function namesASecret(line: string): boolean {
       continue;
     }
     if (isPassword && value.length >= 4) return true;
-    if (value.length >= 8 && (/\d/.test(value) || quoted !== undefined)) {
-      return true;
-    }
+    if (value.length < 8) continue;
+    if (/\d/.test(value) || quoted !== undefined) return true;
+    // `NAME=value` with no spaces, or a line that is only `NAME: value`, is a
+    // setting. A call such as `token=getToken()` is code.
+    const setting = m[2] === "=" || /^\s*[A-Z][A-Z0-9_]*: \S+\s*$/.test(line);
+    if (setting && !/[()]/.test(value)) return true;
   }
   return false;
 }
@@ -82,6 +92,8 @@ export function hideSecrets(lines: string[]): string[] {
   let inKey = false;
   return lines.map((line) => {
     if (KEY_START.test(line)) inKey = true;
+    // The start was only mentioned, or the log was cut: this is not a key.
+    else if (inKey && !KEY_END.test(line) && !IN_KEY.test(line)) inKey = false;
     const hide = inKey || holdsSecret(line);
     if (KEY_END.test(line)) inKey = false;
     return hide ? HIDDEN : line;

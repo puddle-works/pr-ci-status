@@ -11,8 +11,8 @@ export type Reply =
   /** `status` is GitHub's HTTP status, here always one a caller can explain. */
   | { ok: false; status: number; message: string };
 
-/** Reads one path of GitHub's REST API. */
-export type Get = (path: string) => Promise<Reply>;
+/** Reads one path of GitHub's REST API, until `signal` says to stop. */
+export type Get = (path: string, signal?: AbortSignal) => Promise<Reply>;
 
 /** How gh ended. */
 export interface Ended {
@@ -22,8 +22,8 @@ export interface Ended {
   timedOut: boolean;
 }
 
-/** Runs gh with these arguments. */
-export type Runner = (args: string[]) => Promise<Ended>;
+/** Runs gh with these arguments, and ends it when `signal` says to stop. */
+export type Runner = (args: string[], signal?: AbortSignal) => Promise<Ended>;
 
 /** How long one call may take. */
 const LIMIT_MS = 8_000;
@@ -44,7 +44,7 @@ async function readEnd(stream: ReadableStream<Uint8Array>): Promise<string> {
 }
 
 /** Runs the real gh, without a shell, and stops it at the time limit. */
-export const runGh: Runner = async (args) => {
+export const runGh: Runner = async (args, signal) => {
   let child: Deno.ChildProcess;
   try {
     // swamp-quality-ignore deno-command: reading GitHub with the user's own gh login is what this extension does; arguments are a list, never a shell line
@@ -69,14 +69,19 @@ export const runGh: Runner = async (args) => {
     throw error;
   }
   let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
+  const stop = () => {
     try {
       child.kill("SIGKILL");
     } catch {
       // It has just ended by itself.
     }
+  };
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stop();
   }, LIMIT_MS);
+  signal?.addEventListener("abort", stop);
+  if (signal?.aborted) stop();
   try {
     const [{ code }, stdout, stderr] = await Promise.all([
       child.status,
@@ -86,6 +91,7 @@ export const runGh: Runner = async (args) => {
     return { code, stdout, stderr, timedOut };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
 };
 
@@ -114,17 +120,23 @@ export function reader(run: Runner = runGh): Get {
   // Newer versions of gh print a log with colour codes only when told to;
   // older ones don't know the flag.
   let knowsRaw = true;
-  return (path) =>
+  return (path, signal) =>
     inTurn(async () => {
+      signal?.throwIfAborted();
       if (!/^repos\/[\w.-]+\/[\w.-]+(?:[/?]|$)/.test(path)) {
         throw new Error(`Not a path of a GitHub repository: ${path}`);
       }
       const read = ["api", "--method", "GET", path];
       const isLog = path.endsWith("/logs");
-      let ended = await run(isLog && knowsRaw ? [...read, RAW] : read);
+      let ended = await run(
+        isLog && knowsRaw ? [...read, RAW] : read,
+        signal,
+      );
+      signal?.throwIfAborted();
       if (isLog && knowsRaw && /unknown flag/i.test(ended.stderr)) {
         knowsRaw = false;
-        ended = await run(read);
+        ended = await run(read, signal);
+        signal?.throwIfAborted();
       }
       return explain(ended, path);
     });
