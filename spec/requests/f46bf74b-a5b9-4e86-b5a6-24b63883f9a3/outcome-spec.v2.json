@@ -1,0 +1,102 @@
+{
+  "format": "puddleworks.dev/outcome-spec/v1",
+  "request": {
+    "id": "f46bf74b-a5b9-4e86-b5a6-24b63883f9a3",
+    "title": "Recipe wanted: check CI on PR 9",
+    "initialDescription": "check CI on PR 9\n\npuddlerouter had no recipe or allowlisted extension that could answer it. (Links left out.)",
+    "currentProcess": "",
+    "url": "http://127.0.0.1:3002/requests/f46bf74b-a5b9-4e86-b5a6-24b63883f9a3"
+  },
+  "specification": {
+    "version": 2,
+    "problemStatement": "To see whether a PR's CI has passed I open it on GitHub or run gh pr checks by hand in the repo I am working in, then read through the list to find what failed.",
+    "desiredOutcome": "A new method in @puddleworks/pr-ci-status that, for one PR in the current repo, lists each CI check with its state, failing ones first, and gives an overall verdict. A recipe in the same extension answers \"check CI on PR 9\" without calling a model.",
+    "scope": {
+      "in": [
+        "One PR by number in the GitHub repo of the working directory's origin remote",
+        "Each check run and status on the PR's head commit: name, state (passed, failed, pending, skipped) and link. A cancelled check counts as failed and is marked cancelled; one waiting for someone counts as pending",
+        "An overall verdict: all passed, some failed, or still running, with the head commit SHA. While any check is pending the verdict is still running, and it says how many have failed so far"
+      ],
+      "out": [
+        "Reading failure logs or diagnosing why a check failed, waiting for checks, and merging (request #84 covers guarded merge with CI diagnosis)",
+        "Re-running checks",
+        "PR details beyond checks (request #22 shows a PR)",
+        "Any change to what @puddleworks/pr-ci-status already answers"
+      ]
+    },
+    "constraints": [
+      "Read-only: it changes nothing but its own swamp data",
+      "Answered without calling any model",
+      "GitHub access uses the existing gh login; no token value is ever recorded"
+    ],
+    "assumptions": [
+      "The phrase is typed in a checkout whose origin remote is on GitHub"
+    ],
+    "acceptanceCriteria": [
+      {
+        "id": "AC1",
+        "text": "Asked \"check CI on PR 9\", it answers each check on PR 9's head commit with its state, failing first, and an overall verdict"
+      },
+      {
+        "id": "AC2",
+        "text": "Asked \"check CI on PR 159\", it does the same for PR 159"
+      },
+      {
+        "id": "AC3",
+        "text": "A pending check makes the verdict \"still running\", never \"passed\""
+      },
+      {
+        "id": "AC4",
+        "text": "When the PR has no checks, the answer is \"That PR has no CI checks.\""
+      },
+      {
+        "id": "AC5",
+        "text": "A PR number that does not exist is reported as not found, not as an error trace"
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "check CI on PR 9",
+          "answer": "Each CI check on PR 9's head commit with its state and link, failing ones first, and whether all passed, some failed or some are still running."
+        },
+        {
+          "phrase": "check CI on PR 159",
+          "answer": "The same for PR 159 in the current repo."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "pr",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "That PR has no CI checks.",
+      "candidateExtensions": [
+        "@puddleworks/pr-ci-status"
+      ]
+    },
+    "effects": {
+      "kind": "read",
+      "changes": []
+    },
+    "changeSummary": "The method and its recipe go into @puddleworks/pr-ci-status, published on 2026-12-22, instead of a second extension; cancelled, waiting and mixed checks are spelled out."
+  },
+  "agreement": {
+    "agreedBy": {
+      "name": "owner",
+      "email": ""
+    },
+    "agreedAt": "2026-12-22T15:05:22.463Z",
+    "specHash": "e9a4c2e742cf01ce149eef0185d59b4b761ee6766c04a8479adfb715ecaf1c89"
+  },
+  "participants": [
+    {
+      "role": "outcome_owner",
+      "name": "owner",
+      "email": ""
+    }
+  ],
+  "openQuestions": [],
+  "exportedAt": "2026-12-22T15:05:23.884Z"
+}

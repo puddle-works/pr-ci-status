@@ -63,5 +63,13 @@
     "url": "http://127.0.0.1:3002/requests/ce28e98a-4156-41a6-9ec8-d627c86ff7f6",
     "version": 2,
     "specHash": "8816361788e8f8b4eaddfcbfefd88e85ae1554d8e0335695fd0fc1a38fa1866d"
-  }
+  },
+  "requests": [
+    {
+      "id": "f46bf74b-a5b9-4e86-b5a6-24b63883f9a3",
+      "url": "http://127.0.0.1:3002/requests/f46bf74b-a5b9-4e86-b5a6-24b63883f9a3",
+      "version": 2,
+      "specHash": "e9a4c2e742cf01ce149eef0185d59b4b761ee6766c04a8479adfb715ecaf1c89"
+    }
+  ]
 }
