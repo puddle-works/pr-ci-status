@@ -1,0 +1,86 @@
+{
+  "criteria": [
+    {
+      "id": "AC1",
+      "tests": [
+        "AC1: a failed job is given with its step, error lines and cause",
+        "AC1: whether an open pull request can merge",
+        "AC1: several failed jobs are each explained",
+        "AC1: a failed check from elsewhere is listed without a log",
+        "log: of two steps that fail in one second, the one named is taken"
+      ]
+    },
+    {
+      "id": "AC2",
+      "tests": [
+        "AC2: when every check passed it says so, with the state",
+        "AC2: only the newest run of a workflow counts",
+        "AC2: no checks, cancelled ones or skipped ones are not a pass",
+        "more checks than are read: it says so, and nothing is called passed",
+        "a later page that is missing is not passed over"
+      ]
+    },
+    {
+      "id": "AC3",
+      "tests": [
+        "AC3: running checks are listed as running, not failed",
+        "AC3: a status still pending is running"
+      ]
+    },
+    {
+      "id": "AC4",
+      "tests": [
+        "AC4: whether main's latest run failed the same job",
+        "AC4: a workflow with no finished run on main",
+        "AC4: a job cancelled on main is not said to pass there",
+        "AC4: when pull requests' runs fill main's list, it says so",
+        "a renamed repository: its runs count under the new name"
+      ]
+    },
+    {
+      "id": "AC5",
+      "tests": [
+        "AC5: a pull request that doesn't exist is not found"
+      ]
+    },
+    {
+      "id": "AC6",
+      "tests": [
+        "gh: every call is a GET through gh api (AC6)",
+        "gh: nothing else in the extension starts a program (AC6)"
+      ]
+    },
+    {
+      "id": "AC7",
+      "tests": [
+        "AC7: the failed jobs of each workflow's latest run are explained",
+        "AC7: an older failure than the latest run doesn't count",
+        "AC7: the jobs of a workflow that passed are not read",
+        "AC7: pull requests from forks that fill the list don't hide the branch's own run",
+        "a renamed repository: its runs count under the new name"
+      ]
+    }
+  ],
+  "manual": [
+    {
+      "check": "Round 4: ran explainPullRequest with the real gh on puddle-works/puddleworks-factory PR 205: merged, 1 of 1 checks failed, step Format, its error line, cause format, and main's latest run passed the same job. PR 151: merged, Every check passed.",
+      "by": "independent reviewer",
+      "passed": true
+    },
+    {
+      "check": "Round 3, on df02aca: ran explainPullRequest with the real gh on a number that doesn't exist: not found.",
+      "by": "independent reviewer",
+      "passed": true
+    },
+    {
+      "check": "Round 3, on df02aca: ran explainBranch with the real gh on zeit/serve and zeit/ms, the old names of vercel/serve and vercel/ms: each gave the same answer as the new name.",
+      "by": "independent reviewer",
+      "passed": true
+    },
+    {
+      "check": "Round 2, on 629596c: ran explainBranch with a stand-in gh program that hangs: answered in 7.0 s, no call started after that and no gh process was left. Round 3, on df02aca: runGh alone still ended such a program when told to stop.",
+      "by": "independent reviewer",
+      "passed": true
+    }
+  ]
+}

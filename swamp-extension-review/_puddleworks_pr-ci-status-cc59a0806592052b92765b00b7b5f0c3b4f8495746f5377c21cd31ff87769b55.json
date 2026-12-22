@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/pr-ci-status",
+  "version": "2026.12.22.1",
+  "reviewedAt": "2026-12-22T14:08:17Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "E1 and E3 fixed: --token=, --secret=, clientSecret= and accessToken= without a digit, and upper-case names with 8 or more digits, are hidden. Compared with the two commits before on about 90 lines: no common form was lost. Low F2: names or URL schemes behind a very long unbroken prefix are missed. The mask goes by shape and is not complete, as the README says. The extension stores no credential; it uses gh's own login."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "Both methods log an info line on entry and completion, with only the repo, number and item count. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "pass",
+      "note": "runGh gives the same plain error when gh isn't installed, checked with an empty PATH. A 503 from GitHub gave a clear error before any write. Carried from round 3."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "pass",
+      "note": "99 tests pass. 12 parts of this commit were undone one by one and each made the matching test fail, including the abort listener and the already-aborted check (E2) and the digit limit (E3). The speed tests don't cover the two slow pieces in F1."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "Read-only; a rerun writes one new version of its own resource, in one write at the end. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "The name GitHub returns is used, and cut or missing pages are named as unread; both have tests. Carried from round 3."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "A real hanging stand-in gh was killed on abort and left no process, also when the signal was aborted before the start. Carried from round 3; gh.ts is unchanged and its test now proves the kill."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "pass",
+      "note": "No home paths or session links in the added lines; the new fixtures use made-up values."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "z.object without passthrough and a discriminated union; the fields written match the schemas. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Both resources: lifetime infinite, garbageCollection 20. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "Read-only questions; there is no resource lifecycle to manage. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "na",
+      "note": "No method changes anything outside swamp's own data. Repo and number are checked before any call. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "run writes result, explainDefaultBranch writes branch; no method shares a name or spec. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "data-access",
+      "verdict": "na",
+      "note": "No method reads stored data back. Carried from round 2. Carried from round 3."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "na",
+      "note": "First version, never published. Carried from round 2. Carried from round 3."
+    }
+  ]
+}
