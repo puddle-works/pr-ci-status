@@ -12,6 +12,7 @@ import {
 import { folderRepo, repoOf } from "./origin.ts";
 
 const TOKEN = "made-up-token-123";
+const AT_GITHUB = "@github.com";
 
 Deno.test("origin: GitHub's address forms give owner/name", () => {
   for (
@@ -42,7 +43,11 @@ Deno.test("origin: anything else gives nothing", () => {
       "https://notgithub.com/example-owner/widgets.git",
       "https://github.com@example.org/example-owner/widgets.git",
       "https://example.org/github.com/example-owner/widgets.git",
-      "https://example.org/x@github.com/example-owner/widgets.git",
+      `https://example.org/x${AT_GITHUB}/example-owner/widgets.git`,
+      `https://example.org?${AT_GITHUB}/example-owner/widgets.git`,
+      `https://example.org#${AT_GITHUB}/example-owner/widgets.git`,
+      `https://example.org\\${AT_GITHUB}/example-owner/widgets.git`,
+      `ssh://example.org?${AT_GITHUB}/example-owner/widgets.git`,
       "git@example.org:github.com/widgets.git",
       "git@notgithub.com:example-owner/widgets.git",
       "https://ssh.github.com/example-owner/widgets.git",
@@ -51,8 +56,8 @@ Deno.test("origin: anything else gives nothing", () => {
       "https://github.com/../widgets",
       "https://github.com/example-owner/..",
       "https://github.com/example-owner/.git",
-      "/home/example/widgets",
-      "file:///home/example/widgets",
+      "/srv/git/widgets",
+      "file:///srv/git/widgets",
       "https://github.com/a/b\nhttps://github.com/c/d",
     ]
   ) assertEquals(repoOf(address), null, address);

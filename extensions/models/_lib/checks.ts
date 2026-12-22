@@ -65,6 +65,9 @@ export const ChecksAnswerSchema = z.object({
     passed: z.number().int(),
     skipped: z.number().int(),
   }),
+  unread: z.array(z.string()).describe(
+    "Lists that were not fully read, so the counts may be off; empty when all were",
+  ),
   items: z.array(z.object({
     text: z.string().describe("The whole answer in words"),
     checks: z.array(ListedCheckSchema),
@@ -134,8 +137,9 @@ function stoodIn(failed: Found, newer: Replaced[], newest: Replaced): boolean {
   return newer.some(({ run, checks }) =>
     checks.some((c) =>
       c.check.name === failed.check.name &&
-      // A replaced run's cancelled check isn't shown, so it can't stand in.
-      (run.id === newest.run.id || c.check.result !== "cancelled") &&
+      // Of a replaced run, only a real result can: the rest isn't shown.
+      (run.id === newest.run.id || c.check.result === "passed" ||
+        c.check.result === "failed") &&
       !!c.startedAt && !!failed.startedAt && c.startedAt >= failed.startedAt
     )
   );
@@ -247,6 +251,7 @@ export function sentence(
     headSha: "",
     verdict,
     counts: { ...NO_CHECKS },
+    unread: [],
     items: [{ text, checks: [] }],
   };
 }
@@ -301,7 +306,15 @@ export async function listPullRequestChecks(
     const counts = { ...NO_CHECKS };
     for (const c of checks) counts[c.state]++;
     const { verdict, words } = judge(counts, checks.length, missing.size === 0);
-    const answer = { repo, number, headSha, verdict, counts };
+    const unreadLists = [...missing];
+    const answer = {
+      repo,
+      number,
+      headSha,
+      verdict,
+      counts,
+      unread: unreadLists,
+    };
     if (verdict === "none") return { ...answer, items: [] };
     const states = checks.map((c) =>
       c.detail ? `${c.state} (${c.detail})` : c.state
@@ -310,10 +323,10 @@ export async function listPullRequestChecks(
     const lines = [
       `PR ${number} in ${repo}: ${words}.`,
       `Head commit ${headSha}`,
-      ...missing.size > 0
+      ...unreadLists.length > 0
         ? [
           `Not fully read: ${
-            [...missing].join(", ")
+            unreadLists.join(", ")
           }. The counts may be off: ask again, or look on GitHub.`,
         ]
         : [],

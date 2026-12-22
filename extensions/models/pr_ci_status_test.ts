@@ -141,6 +141,7 @@ const ANSWER: ChecksAnswer = {
   headSha: "12c00df501ca9ad674eb5c9efb5d321140d0201b",
   verdict: "passed",
   counts: { failed: 0, pending: 0, passed: 1, skipped: 0 },
+  unread: [],
   items: [{ text: "from GitHub", checks: [] }],
 };
 

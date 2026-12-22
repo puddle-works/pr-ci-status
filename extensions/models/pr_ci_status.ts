@@ -15,8 +15,9 @@
  * - Diagnosing with a model
  *
  * `run` answers for a pull request, `explainDefaultBranch` for the default
- * branch on its own. Both only read, through `gh api --method GET`, with the
- * login gh already has.
+ * branch on its own, and `listChecks` lists the checks of a pull request in the
+ * current folder's repository, which it asks git for. All only read, through
+ * `gh api --method GET`, with the login gh already has.
  *
  * @module
  */

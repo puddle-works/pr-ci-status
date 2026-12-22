@@ -332,6 +332,34 @@ Deno.test("replaced runs: what is left of an older run", async () => {
       "passed",
       ["passed test"],
     ],
+    ...[SKIPPED, { conclusion: "action_required" }].map((
+      between,
+    ): [string, Said, string, string[]] => [
+      `failed, then ${between.conclusion}, then not there`,
+      {
+        checks: [
+          check(1, "test", FAILED),
+          check(2, "test", between),
+          check(3, "build"),
+        ],
+        runs: [run(1, FAILED), run(2), run(3)],
+      },
+      "failed",
+      ["failed test", "passed build"],
+    ]),
+    [
+      "failed, then passed, then not there",
+      {
+        checks: [
+          check(1, "test", FAILED),
+          check(2, "test"),
+          check(3, "build"),
+        ],
+        runs: [run(1, FAILED), run(2), run(3)],
+      },
+      "passed",
+      ["passed build"],
+    ],
     [
       "failed, the newer one's check is queued",
       {
@@ -556,6 +584,7 @@ Deno.test("a list that isn't read is said, and never taken for passed or for no 
           `Not fully read: ${words}. The counts may be off: ask again, or look on GitHub.`,
           where,
         );
+        assertEquals(answer.unread, [words], where);
         if (verdict === "unknown") {
           assertStringIncludes(text(answer), "not known", where);
         }
@@ -569,6 +598,11 @@ Deno.test("a list longer than is read is said", async () => {
   const answer = await ask({ checks });
   assertEquals(answer.verdict, "unknown");
   assertStringIncludes(text(answer), "Not fully read: its checks.");
+  assertEquals(answer.unread, ["its checks"]);
+  const failed = await ask({ checks: [other("a", FAILED), ...checks] });
+  assertEquals(failed.verdict, "failed");
+  assertEquals(failed.unread, ["its checks"]);
+  assertEquals((await ask({ checks: checks.slice(0, 3) })).unread, []);
 });
 
 Deno.test("each of many checks is in the one item", async () => {

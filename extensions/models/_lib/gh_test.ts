@@ -53,6 +53,7 @@ Deno.test("gh: nothing else in the extension starts a program, but the git that 
   assertEquals(origin.match(/Deno\.Command\([^,]*/g), [
     'Deno.Command("git"',
   ]);
+  assertEquals(/export[^\n]*runGit/.test(origin), false);
   assertEquals(origin.match(/await git\(.*/g), [
     'await git(["remote", "get-url", "origin"]);',
   ]);

@@ -21,12 +21,12 @@ const LIMIT_MS = 2_000;
 const NAME = String.raw`([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$`;
 const ADDRESSES = [
   new RegExp(
-    String.raw`^https:\/\/(?:[^/]*@)?github\.com(?::443)?\/${NAME}`,
+    String.raw`^https:\/\/(?:[^/?#\\]*@)?github\.com(?::443)?\/${NAME}`,
     "i",
   ),
   new RegExp(
     String
-      .raw`^ssh:\/\/(?:[^/]*@)?(?:github\.com(?::22)?|ssh\.github\.com:443)\/${NAME}`,
+      .raw`^ssh:\/\/(?:[^/?#\\]*@)?(?:github\.com(?::22)?|ssh\.github\.com:443)\/${NAME}`,
     "i",
   ),
   new RegExp(String.raw`^(?:[^/@:]+@)?github\.com:\/?${NAME}`, "i"),
@@ -44,7 +44,7 @@ export function repoOf(address: string): string | null {
 }
 
 /** Runs the real git, without a shell, and stops it at the time limit. */
-export async function runGit(args: string[]): Promise<GitEnded> {
+async function runGit(args: string[]): Promise<GitEnded> {
   const limit = AbortSignal.timeout(LIMIT_MS);
   try {
     // swamp-quality-ignore deno-command: asking git for origin is how the current folder's repository is found; arguments are a list, never a shell line
