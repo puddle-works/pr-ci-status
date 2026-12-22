@@ -1,9 +1,11 @@
 /**
- * The one way this extension reaches GitHub: `gh api --method GET`. Nothing
- * here can send anything but a read.
+ * The one way this extension reaches GitHub: `gh api --method GET`, and one
+ * fixed query for a pull request's review decision. Nothing here can send
+ * anything but a read.
  *
  * @module
  */
+import { z } from "npm:zod@4";
 
 /** What GitHub answered. */
 export type Reply =
@@ -174,4 +176,82 @@ function explain(ended: Ended, path: string): Reply {
     );
   }
   return { ok: false, status, message: said.split("\n")[0] };
+}
+
+/** What a pull request's reviewers have said. */
+export interface Reviews {
+  /** GitHub's own decision; null where it gives none. */
+  decision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
+  /** Each reviewer's latest approval, change request or dismissal: 100 at most. */
+  states: string[];
+  /** Whether there are more reviewers than those. */
+  more: boolean;
+}
+
+/** Reads the reviews of one pull request, until `signal` says to stop. */
+export type GetReviews = (
+  repo: string,
+  number: number,
+  signal?: AbortSignal,
+) => Promise<Reviews>;
+
+/**
+ * The one question GitHub's REST API has no answer to. GitHub takes it only as
+ * a POST, but a GraphQL query can only read.
+ */
+const REVIEWS =
+  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewDecision latestOpinionatedReviews(first:100){nodes{state}pageInfo{hasNextPage}}}}}";
+
+const ReviewsReply = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z.object({
+        reviewDecision: z.enum([
+          "APPROVED",
+          "CHANGES_REQUESTED",
+          "REVIEW_REQUIRED",
+        ]).nullable(),
+        latestOpinionatedReviews: z.object({
+          nodes: z.array(z.object({ state: z.string() })),
+          pageInfo: z.object({ hasNextPage: z.boolean() }),
+        }),
+      }),
+    }),
+  }),
+});
+
+/** Makes the reader of reviews. Tests give a stand-in for gh. */
+export function reviewReader(run: Runner = runGh): GetReviews {
+  return async (repo, number, signal) => {
+    signal?.throwIfAborted();
+    const [, owner, name] = /^(\w[\w.-]*)\/([\w.-]+)$/.exec(repo) ?? [];
+    if (!name || !Number.isInteger(number) || number < 1) {
+      throw new Error("Not a pull request of a GitHub repository");
+    }
+    // -f sends plain text. -F would turn a name such as 123 into a number.
+    const ended = await run([
+      "api",
+      "graphql",
+      "-f",
+      `query=${REVIEWS}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-F",
+      `number=${number}`,
+    ], signal);
+    signal?.throwIfAborted();
+    const reply = explain(ended, "the reviews");
+    if (!reply.ok) {
+      throw new Error(`GitHub refused to answer (HTTP ${reply.status})`);
+    }
+    const { reviewDecision, latestOpinionatedReviews: latest } =
+      ReviewsReply.parse(JSON.parse(reply.text)).data.repository.pullRequest;
+    return {
+      decision: reviewDecision,
+      states: latest.nodes.map((review) => review.state),
+      more: latest.pageInfo.hasNextPage,
+    };
+  };
 }

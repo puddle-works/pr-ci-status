@@ -194,7 +194,8 @@ const inOrder = (a: ListedCheck, b: ListedCheck) =>
 
 type Verdict = ChecksAnswer["verdict"];
 
-function judge(
+/** The verdict on these checks, and how to say it. */
+export function judge(
   counts: ChecksAnswer["counts"],
   all: number,
   readAll: boolean,

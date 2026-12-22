@@ -1,0 +1,29 @@
+id: e372e69d-52ba-4d07-85d1-a106201c3c3d
+name: "@puddleworks/show-pr-recipe"
+description: "Sum up a pull request in the current folder's GitHub repository: state, branches, review decision, size and check verdict, without calling a model."
+version: 1
+tags:
+  puddle: "true"
+  maxReruns: "5"
+  maxWallClock: "5m"
+  puddlerouterRecipe: '{"id":"show-pr","extension":"@puddleworks/pr-ci-status","pattern":"show (?:me )?(?:pr|pull request) #?(\\d+)(?: ?[?.!]+)?","dataName":"pull","inputs":{"number":{"capture":1,"as":"int"}},"each":{"path":"items","line":"{text}"},"template":"{lines}","empty":"That PR was not found in this repo.","source":{"url":"http://127.0.0.1:3002/requests/5d1e7916-4a13-4daa-9e98-6fa675053691","version":2}}'
+
+inputs:
+  type: object
+  properties:
+    number:
+      type: integer
+      description: "The pull request's number."
+  required:
+    - number
+
+jobs:
+  - name: main
+    steps:
+      - name: show
+        task:
+          type: model_method
+          modelIdOrName: pr-ci-status-model
+          methodName: showPullRequest
+          inputs:
+            number: ${{ inputs.number }}

@@ -105,3 +105,51 @@ Deno.test("recipe: other questions go past the check phrase, and no phrase is tw
     assertEquals(pieces("check CI on PR 9"), null);
   }
 });
+
+Deno.test("recipe: the agreed show phrases match, with or without a closing mark", async () => {
+  const { pieces, tag } = await recipe("show-pr");
+  for (const mark of MARKS) {
+    for (const number of ["4", "159"]) {
+      for (
+        const phrase of [
+          `show me PR ${number}`,
+          `Show me pr #${number}`,
+          `show PR ${number}`,
+          `show me pull request ${number}`,
+        ]
+      ) assertEquals(pieces(`${phrase}${mark}`), [number], phrase);
+    }
+  }
+  assertEquals(tag.empty, "That PR was not found in this repo.");
+  assertEquals(tag.dataName, "pull");
+  assertEquals(tag.inputs, { number: { capture: 1, as: "int" } });
+});
+
+Deno.test("recipe: other questions go past the show phrase, and no phrase is two recipes'", async () => {
+  const mine = await recipe("show-pr");
+  const others = [
+    await recipe("pr-ci-status"),
+    await recipe("branch-ci-status"),
+    await recipe("check-ci"),
+  ];
+  for (
+    const phrase of [
+      "show me PR",
+      "show me PR abc",
+      "show me PR 4 and merge it",
+      "show me PR 4 in example-owner/widgets",
+      "show me PR 4 checks",
+      "show me the diff of PR 4",
+      "show me open PRs",
+      "show me issue 4",
+      "please show me PR 4",
+      "PR 4",
+      "check CI on PR 4",
+      "why did example-owner/widgets pr 4 fail",
+      "why is example-owner/widgets main failing",
+    ]
+  ) assertEquals(mine.pieces(phrase), null, phrase);
+  for (const { pieces } of others) {
+    assertEquals(pieces("show me PR 4"), null);
+  }
+});

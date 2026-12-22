@@ -9,6 +9,7 @@ import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
 import { assertSpyCallArgs, stub } from "jsr:@std/testing@1.0.21/mock";
 import { parse } from "jsr:@std/yaml@1";
 import type { ChecksAnswer } from "./_lib/checks.ts";
+import type { Shown } from "./_lib/show.ts";
 import {
   behaviour,
   BranchResultSchema,
@@ -16,8 +17,10 @@ import {
   type GlobalArgs,
   listChecks,
   model,
+  PullResultSchema,
   ResultSchema,
   RunArgsSchema,
+  showPullRequest,
 } from "./pr_ci_status.ts";
 
 /** Values for the required inputs. */
@@ -198,6 +201,69 @@ Deno.test("listChecks outside a GitHub checkout says so, and asks GitHub nothing
   );
 });
 
+const SHOWN: Shown = {
+  repo: "example-owner/widgets",
+  number: 4,
+  found: "issue",
+  pull: null,
+  items: [{ text: "from GitHub" }],
+};
+
+Deno.test("showPullRequest takes only a number, and writes one pull resource", async () => {
+  using show = stub(
+    behaviour,
+    "showPullRequest",
+    () => Promise.resolve(SHOWN),
+  );
+  assertEquals(
+    Object.keys(model.methods.showPullRequest.arguments.shape),
+    ["number"],
+  );
+  const writes: Array<{ specName: string; name: string; data: unknown }> = [];
+  const logged: unknown[] = [];
+  const out = await model.methods.showPullRequest.execute({ number: 4 }, {
+    globalArgs: SETTINGS,
+    writeResource: (specName, name, data) => {
+      writes.push({ specName, name, data });
+      return Promise.resolve({ name });
+    },
+    logger: { info: (msg, props) => void logged.push([msg, props]) },
+  });
+  assertSpyCallArgs(show, 0, [{ number: 4 }]);
+  assertEquals(out.dataHandles, [{ name: "pull" }]);
+  assertEquals(writes.map((w) => [w.specName, w.name]), [["pull", "pull"]]);
+  assertEquals(PullResultSchema.safeParse(writes[0].data).success, true);
+  assertEquals(logged.length, 2);
+  assertEquals(JSON.stringify(logged).includes("from GitHub"), false);
+});
+
+Deno.test("showPullRequest looks in the current folder's repository", async () => {
+  const paths: string[] = [];
+  const shown = await showPullRequest({ number: 4 }, {
+    folder: () => Promise.resolve("example-owner/widgets"),
+    github: (path) => {
+      paths.push(path);
+      return Promise.resolve({ ok: false, status: 404, message: "" });
+    },
+    reviews: () => Promise.reject(new Error("asked for reviews")),
+  });
+  assertEquals(paths[0], "repos/example-owner/widgets/pulls/4");
+  assertEquals(shown.found, "none");
+});
+
+Deno.test("showPullRequest outside a GitHub checkout says so, and asks GitHub nothing", async () => {
+  const shown = await showPullRequest({ number: 4 }, {
+    folder: () => Promise.resolve(null),
+    github: () => Promise.reject(new Error("asked GitHub")),
+    reviews: () => Promise.reject(new Error("asked GitHub")),
+  });
+  assertEquals(shown.found, "noRepository");
+  assertEquals(
+    shown.items[0].text,
+    "This folder's origin is not a GitHub repository, so there is no PR to look up.",
+  );
+});
+
 Deno.test("the versions agree, and existing instances carry on", async () => {
   const manifest = parse(
     await Deno.readTextFile(new URL("../../manifest.yaml", import.meta.url)),
@@ -207,4 +273,5 @@ Deno.test("the versions agree, and existing instances carry on", async () => {
   assertEquals(last.toVersion, manifest.version);
   assertEquals(last.upgradeAttributes({ a: 1 }), { a: 1 });
   assertStringIncludes(manifest.workflows.join(), "check-ci-recipe");
+  assertStringIncludes(manifest.workflows.join(), "show-pr-recipe");
 });

@@ -101,7 +101,7 @@ None.
 
 ## Output
 
-One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way. A third method lists the checks of one pull request, by its number, in the GitHub repository of the current folder's origin: each with its state and link, failing first, and an overall verdict with the head SHA.
+One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way. A third method lists the checks of one pull request, by its number, in the GitHub repository of the current folder's origin: each with its state and link, failing first, and an overall verdict with the head SHA. A fourth method shows one pull request, by its number, in the GitHub repository of the current folder's origin: title, author, state, branches, head SHA, review decision, mergeability, size, overall check verdict and link, and for a merged one when and its merge commit.
 
 ## Out of scope
 
@@ -120,6 +120,8 @@ settings above do not name.
   rules of its own for runs a newer one replaced. `_lib/origin.ts`: the current
   folder's repository; nothing git prints may leave that file, as an address
   can hold a token.
+- `_lib/show.ts`: `showPullRequest`'s answer. Its check verdict is `listChecks`' own,
+  and its merge words are `run`'s: change them there, not here.
 - `_lib/log.ts`, `_lib/mask.ts`, `_lib/cause.ts`: reading a log. Their patterns
   have two lists of tests, what must match and what must not: add to both.
 - Tests use a stand-in for GitHub and made-up names, never live calls.
@@ -141,10 +143,20 @@ Request `f46bf74b-a5b9-4e86-b5a6-24b63883f9a3` (`spec/requests/`) added:
 `workflows/workflow-check-ci-recipe.yaml` answers those with `listChecks`. Its
 answer is one item, because the recipe engine shows only the first 20.
 
+Request `5d1e7916-4a13-4daa-9e98-6fa675053691` (`spec/requests/`) added:
+
+- "show me PR 4" and "show me PR 159": that PR in the current folder's repository:
+  title, author, state, branches, head SHA, review decision, mergeability, size,
+  check verdict and link. With no such PR: "That PR was not found in this repo."
+
+`workflows/workflow-show-pr-recipe.yaml` answers those with `showPullRequest`.
+
 Two recipes answer the first three, written by hand because the third phrase has no
 number: `workflows/workflow-pr-ci-status-recipe.yaml` calls `run`, and
 `workflows/workflow-branch-ci-status-recipe.yaml` calls `explainDefaultBranch`.
 The manifest is labelled `effects-read`, so the router answers without asking:
-keep every call to GitHub a GET, in `extensions/models/_lib/gh.ts`.
+keep every call to GitHub a GET, in `extensions/models/_lib/gh.ts`. The one
+exception is there too: a fixed query for the review decision, which GitHub takes
+only as a POST and which can only read. Never let a caller give the query.
 
 <!-- END puddleworks-factory app section -->

@@ -4,7 +4,7 @@
  * @module
  */
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { type Ended, reader, runGh } from "./gh.ts";
+import { type Ended, reader, reviewReader, runGh } from "./gh.ts";
 
 const ended = (over: Partial<Ended> = {}): Ended => ({
   code: 0,
@@ -187,4 +187,106 @@ Deno.test("gh: the program itself is ended when the time is over, or was before 
     assertEquals((await running).code, 137);
     assertEquals(atOnce, ["SIGKILL"]);
   }
+});
+
+const QUERY =
+  "query=query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewDecision latestOpinionatedReviews(first:100){nodes{state}pageInfo{hasNextPage}}}}}";
+const reviewed = (decision: unknown, states: string[], hasNextPage = false) =>
+  JSON.stringify({
+    data: {
+      repository: {
+        pullRequest: {
+          reviewDecision: decision,
+          latestOpinionatedReviews: {
+            nodes: states.map((state) => ({ state })),
+            pageInfo: { hasNextPage },
+          },
+        },
+      },
+    },
+  });
+
+Deno.test("gh: the review query is always the same one, with only the names and number filled in", async () => {
+  const calls: string[][] = [];
+  const reviews = reviewReader((args) => {
+    calls.push(args);
+    return Promise.resolve(
+      ended({ stdout: reviewed("APPROVED", ["APPROVED"], true) }),
+    );
+  });
+  assertEquals(await reviews("123/widgets", 4), {
+    decision: "APPROVED",
+    states: ["APPROVED"],
+    more: true,
+  });
+  // -f is plain text: with -F, gh would send 123 as a number and read @x as a file.
+  assertEquals(calls, [[
+    "api",
+    "graphql",
+    "-f",
+    QUERY,
+    "-f",
+    "owner=123",
+    "-f",
+    "name=widgets",
+    "-F",
+    "number=4",
+  ]]);
+  for (
+    const [repo, number] of [
+      ["widgets", 4],
+      ["@file/widgets", 4],
+      ["a/b/c", 4],
+      ["a/b", 1.5],
+      ["a/b", 0],
+    ] as const
+  ) {
+    await assertRejects(
+      () => reviews(repo, number),
+      Error,
+      "Not a pull request",
+    );
+  }
+  assertEquals(calls.length, 1);
+});
+
+Deno.test("gh: only two kinds of call are written down, a GET and that query", async () => {
+  const text = await Deno.readTextFile(new URL("gh.ts", import.meta.url));
+  assertEquals(
+    text.match(/"api",\s*"[^"]*"(?:,\s*"[^"]*")?/g)?.map((m) =>
+      m.replace(/\s+/g, " ")
+    ),
+    ['"api", "--method", "GET"', '"api", "graphql", "-f"'],
+  );
+  assertEquals(/mutation/i.test(QUERY), false);
+});
+
+Deno.test("gh: reviews that can't be read, or don't look right, are an error", async () => {
+  const answers: Array<Partial<Ended>> = [
+    { code: 1, stderr: "gh: Could not resolve to a PullRequest" },
+    { code: 1, stderr: "gh: Something went wrong (HTTP 502)" },
+    { stdout: "not json" },
+    { stdout: "{}" },
+    { stdout: '{"data":{"repository":{"pullRequest":null}}}' },
+    { stdout: reviewed("SOMETHING_NEW", []) },
+    { timedOut: true, code: 137 },
+  ];
+  for (const answer of answers) {
+    const reviews = reviewReader(() => Promise.resolve(ended(answer)));
+    await assertRejects(() => reviews("a/b", 4), Error);
+  }
+});
+
+Deno.test("gh: the review query gets the signal that ends it", async () => {
+  const over = new AbortController();
+  const signals: Array<AbortSignal | undefined> = [];
+  const reviews = reviewReader((_, signal) => {
+    signals.push(signal);
+    over.abort();
+    return Promise.resolve(ended({ stdout: reviewed(null, []) }));
+  });
+  await assertRejects(() => reviews("a/b", 4, over.signal));
+  assertEquals(signals, [over.signal]);
+  await assertRejects(() => reviews("a/b", 4, over.signal));
+  assertEquals(signals.length, 1);
 });

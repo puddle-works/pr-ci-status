@@ -30,17 +30,25 @@ every check with its state (failed, pending, passed or skipped) and link, failed
 first, and whether all passed, some failed or it is still running. This reads no
 logs. A cancelled check counts as failed; one that waits for someone is pending.
 
+Or show a pull request in the repository of the folder you are in: title,
+author, state, branches, head commit, review decision, whether it can merge,
+size, the overall verdict on its checks and the link. A merged one says when it
+was merged and its merge commit.
+
 With [puddlerouter](https://swamp-club.com/extensions/@puddleworks/puddlerouter),
 type one of these instead ("main" means the default branch, whatever its name):
 
 - `why did OWNER/NAME pr 205 fail`
 - `why is OWNER/NAME main failing`
 - `check CI on PR 9` (in a checkout of the repository)
+- `show me PR 4` (in a checkout of the repository)
 
 ### Good to know
 
-- It only reads. Every call is `gh api --method GET`; it never reruns, comments
-  or merges, and it doesn't wait for checks to finish.
+- It only reads. Every call is `gh api --method GET`, but for one fixed query for
+  a pull request's review decision: GitHub takes that only as a POST, and it can
+  only read. It never reruns, comments or merges, and it doesn't wait for checks
+  to finish.
 - The cause is a guess from fixed patterns, so read the error lines too.
 - A line that looks like it holds a password or token is replaced by "(line
   hidden: it looks like it holds a secret)". That is by its shape, so an unusual
@@ -64,6 +72,17 @@ For `check CI on PR`:
 - An older run that still waits for an approval keeps it "still running".
 - `why did … fail` leaves out every check of a replaced run, so when two runs
   overlap it can say "Every check passed." while `check CI on PR` doesn't.
+
+For `show me PR`:
+
+- It looks only at the folder's `origin`, as `check CI on PR` does, and gives the
+  same verdict on the checks.
+- GitHub gives a review decision only where the branch requires reviews.
+  Elsewhere it says so, and counts each reviewer's latest approval or change
+  request, whichever commit they looked at.
+- What GitHub doesn't give in time, or refuses, is said to be unread; the rest is
+  still answered.
+- An issue's number gives "4 is an issue, not a PR."
 
 ## For the builder
 
@@ -101,6 +120,12 @@ List the checks of a pull request, in a checkout of its repository (add
 
 ```bash
 swamp behavior run pr-ci-status-model listChecks --input number=<number>
+```
+
+Show a pull request, in a checkout of its repository:
+
+```bash
+swamp behavior run pr-ci-status-model showPullRequest --input number=<number>
 ```
 
 Test it:

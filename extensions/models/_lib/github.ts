@@ -386,6 +386,8 @@ export function until(github: Get, ms: number) {
     /** Asks for a page anew. */
     again,
     within,
+    /** Tells when the time is over, or the answer is there. */
+    signal: stop.signal,
     clear: () => {
       clearTimeout(timer);
       stop.abort();
@@ -644,7 +646,8 @@ async function explainChecks(
   return { summary, items };
 }
 
-function mergeWords(pull: Pull): string {
+/** In words, whether an open pull request can merge. */
+export function mergeWords(pull: Pull): string {
   const base = cleanText(pull.base.ref);
   if (pull.mergeable === null) {
     return "GitHub hasn't worked out yet whether it can merge";
@@ -665,7 +668,7 @@ function mergeWords(pull: Pull): string {
 }
 
 /** Asks again while GitHub is still working out whether it can merge. */
-async function settled(
+export async function settled(
   get: Get,
   path: string,
   pull: Pull,

@@ -15,9 +15,10 @@
  * - Diagnosing with a model
  *
  * `run` answers for a pull request, `explainDefaultBranch` for the default
- * branch on its own, and `listChecks` lists the checks of a pull request in the
- * current folder's repository, which it asks git for. All only read, through
- * `gh api --method GET`, with the login gh already has.
+ * branch on its own. `listChecks` lists the checks of a pull request in the
+ * current folder's repository, which it asks git for, and `showPullRequest`
+ * sums up a pull request there. All only read, with the login gh already has:
+ * through `gh api --method GET`, and one fixed query for the review decision.
  *
  * @module
  */
@@ -28,10 +29,15 @@ import {
   listPullRequestChecks,
   sentence,
 } from "./_lib/checks.ts";
-import { type Get, reader } from "./_lib/gh.ts";
+import { type Get, type GetReviews, reader, reviewReader } from "./_lib/gh.ts";
 import { explainBranch, explainPullRequest } from "./_lib/github.ts";
 import { type Item, ItemSchema } from "./_lib/items.ts";
 import { folderRepo } from "./_lib/origin.ts";
+import {
+  type Shown,
+  ShownSchema,
+  showPullRequest as show,
+} from "./_lib/show.ts";
 
 /** Settings fixed once per model instance by the builder, not the person running it. */
 export const GlobalArgsSchema = z.object({});
@@ -83,6 +89,18 @@ export const ChecksResultSchema = ChecksAnswerSchema.extend({
 /** One list of a pull request's checks, as written to the checks resource. */
 export type ChecksResult = z.infer<typeof ChecksResultSchema>;
 
+/** Arguments for `showPullRequest`: only the number, as for `listChecks`. */
+export const ShowArgsSchema = RunArgsSchema.pick({ number: true });
+/** The input of one question for a pull request's summary. */
+export type ShowArgs = z.infer<typeof ShowArgsSchema>;
+
+/** One pull request's summary, as written to the pull resource. */
+export const PullResultSchema = ShownSchema.extend({
+  ranAt: z.iso.datetime(),
+});
+/** One pull request's summary, as written to the pull resource. */
+export type PullResult = z.infer<typeof PullResultSchema>;
+
 /** Explains one pull request: its state, its checks and each failed job. */
 export function run(args: RunArgs, _settings: GlobalArgs): Promise<Item[]> {
   return explainPullRequest(reader(), args.repo, args.number);
@@ -92,6 +110,9 @@ export function run(args: RunArgs, _settings: GlobalArgs): Promise<Item[]> {
 export function explainDefaultBranch(args: BranchArgs): Promise<Item[]> {
   return explainBranch(reader(), args.repo);
 }
+
+const NOT_ON_GITHUB =
+  "This folder's origin is not a GitHub repository, so there is no PR to look up.";
 
 /** Lists the checks of a pull request in the current folder's repository. */
 export async function listChecks(
@@ -103,14 +124,35 @@ export async function listChecks(
 ): Promise<ChecksAnswer> {
   const repo = await from.folder();
   if (repo === null) {
-    return sentence(
-      "noRepository",
-      "",
-      number,
-      "This folder's origin is not a GitHub repository, so there is no PR to look up.",
-    );
+    return sentence("noRepository", "", number, NOT_ON_GITHUB);
   }
   return await listPullRequestChecks(from.github, repo, number);
+}
+
+/** Sums up a pull request in the current folder's repository. */
+export async function showPullRequest(
+  { number }: ShowArgs,
+  from: {
+    folder: () => Promise<string | null>;
+    github: Get;
+    reviews: GetReviews;
+  } = {
+    folder: () => folderRepo(),
+    github: reader(),
+    reviews: reviewReader(),
+  },
+): Promise<Shown> {
+  const repo = await from.folder();
+  if (repo === null) {
+    return {
+      repo: "",
+      number,
+      found: "noRepository",
+      pull: null,
+      items: [{ text: NOT_ON_GITHUB }],
+    };
+  }
+  return await show(from.github, from.reviews, repo, number);
 }
 
 /** What the methods call. Tests swap these to check the wiring without the real behaviour. */
@@ -118,6 +160,7 @@ export const behaviour = {
   run,
   explainDefaultBranch,
   listChecks: (args: ListArgs): Promise<ChecksAnswer> => listChecks(args),
+  showPullRequest: (args: ShowArgs): Promise<Shown> => showPullRequest(args),
 };
 
 interface MethodContext {
@@ -131,15 +174,21 @@ interface MethodContext {
   logger?: { info: (msg: string, props: Record<string, unknown>) => void };
 }
 
-/** The `@puddleworks/pr-ci-status` model: `run` for a pull request, `explainDefaultBranch` for the default branch, `listChecks` for the checks of a pull request in the current folder's repository. */
+/** The `@puddleworks/pr-ci-status` model: `run` for a pull request, `explainDefaultBranch` for the default branch, `listChecks` for the checks of a pull request in the current folder's repository, `showPullRequest` for its summary. */
 export const model = {
   type: "@puddleworks/pr-ci-status",
-  version: "2026.12.22.2",
+  version: "2026.12.22.3",
   upgrades: [
     {
       toVersion: "2026.12.22.2",
       description:
         "Adds listChecks. The settings, the other methods and their records are unchanged. No data migration required.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.3",
+      description:
+        "Adds showPullRequest. The settings, the other methods and their records are unchanged. No data migration required.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -163,6 +212,13 @@ export const model = {
       description:
         "One record per list of a pull request's checks: the repository, head SHA, verdict and counts, and every check with its state and link, failed first.",
       schema: ChecksResultSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+    },
+    pull: {
+      description:
+        "One record per summary of a pull request: title, author, state, branches, head SHA, review decision, mergeability, size, the verdict on its checks and link, and for a merged one when and its merge commit.",
+      schema: PullResultSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
     },
@@ -224,6 +280,25 @@ export const model = {
           ranAt: new Date().toISOString(),
         };
         const handle = await context.writeResource("checks", "checks", result);
+        return { dataHandles: [handle] };
+      },
+    },
+    showPullRequest: {
+      description:
+        "For a pull request in the GitHub repository of the current folder's origin, sum up its title, author, state, branches, review decision, mergeability, size and overall check verdict, and for a merged one when and its merge commit. Reads only.",
+      arguments: ShowArgsSchema,
+      execute: async (args: ShowArgs, context: MethodContext) => {
+        context.logger?.info(
+          "Reading pull request {number} in this folder's repository",
+          { ...args },
+        );
+        const shown = await behaviour.showPullRequest(args);
+        context.logger?.info("Found: {found}", { found: shown.found });
+        const result: PullResult = {
+          ...shown,
+          ranAt: new Date().toISOString(),
+        };
+        const handle = await context.writeResource("pull", "pull", result);
         return { dataHandles: [handle] };
       },
     },
