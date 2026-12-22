@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { HIDDEN, hideSecrets } from "./mask.ts";
 
 const fill = (n: number) => "a1B2c3D4e5".repeat(Math.ceil(n / 10)).slice(0, n);
@@ -42,6 +42,11 @@ const HOLDS_A_SECRET: Array<[string, string]> = [
   ["spaces round the =", "client_secret = correcthorsebattery"],
   ["env value with a bracket", "CLIENT_SECRET=correct(horse)battery"],
   ["short env value", "CLIENT_SECRET=hunter2"],
+  ["flag with =", "error: tool --token=correcthorsebattery failed"],
+  ["secret flag with =", "error: tool --secret=correcthorsebattery"],
+  ["camel case name", "error: clientSecret=correcthorsebattery"],
+  ["camel case token", "error: accessToken=correcthorsebattery"],
+  ["long number", "API_TOKEN=12345678901234"],
   ["storage key", `STORAGE_KEY=${fill(40)}`],
   ["signing key", "SIGNING_KEY=correcthorsebattery"],
   ["encryption key", "ENCRYPTION_KEY=correcthorsebattery"],
@@ -86,6 +91,7 @@ const FINE = [
   "token=process.env.GITHUB_TOKEN",
   "MY_TOKEN=process.env.GITHUB_TOKEN",
   "MAX_TOKEN=1024",
+  "MAX_TOKEN=1000000",
   "Authorization: Bearer $GITHUB_TOKEN",
   "Authorization: token ${{ secrets.SOME_LONG_NAME_1 }}",
   "error: 12 pass, 1 fail",
@@ -206,5 +212,14 @@ Deno.test("mask: a private key printed with a prefix is hidden, whatever comes b
       ...lines.map(() => HIDDEN),
       "error: after",
     ]);
+  }
+});
+
+Deno.test("mask: one very long line is quick", () => {
+  for (const piece of ["a-", "a_", "-", "a", "token=", "a://"]) {
+    const from = performance.now();
+    hideSecrets([piece.repeat(100_000)]);
+    const took = performance.now() - from;
+    assert(took < 1_000, `${piece}: ${Math.round(took)} ms`);
   }
 });

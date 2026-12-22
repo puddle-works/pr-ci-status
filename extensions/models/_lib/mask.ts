@@ -25,13 +25,13 @@ const SHAPES = [
   /\bauthorization["']?\s*[:=]\s*["']?(?:(?:token|basic|bearer|digest|negotiate|apikey|api-key)\s+(?!\*{3}|\$|<|\{\{)[^\s"',;]{8,}|(?:[A-Za-z-]+\s+)?(?!\$|<|\{\{)(?:(?=[^\s"',;]*\d)[^\s"',;*]{8,}|[^\s"',;*]{16,}))/i,
   /\b(?:bearer|basic)\s+[A-Za-z0-9+/._~-]{16,}/i,
   // A login in a URL: user:password@, or one long token as the user.
-  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:(?!\*{3})[^\s/@]+@/i,
-  /\b[a-z][a-z0-9+.-]*:\/\/[A-Za-z0-9_-]{20,}@/i,
+  /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@]*:(?!\*{3})[^\s/@]+@/i,
+  /\b[a-z][a-z0-9+.-]{0,30}:\/\/[A-Za-z0-9_-]{20,}@/i,
 ];
 
 /** A named value: `DB_PASSWORD=…`, `"api_key": "…"`, `--token …`. */
 const NAMED =
-  /(?:^|[^A-Za-z0-9])[A-Za-z0-9_-]*?(password|passwd|passphrase|pwd|(?<=[_-])pass|secret|token|(?:api|access|private|account|storage|signing|encryption|shared)[_-]?key|credentials?)["']?(\s*[:=]\s*|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"',;]+))/gi;
+  /(?:^|[^A-Za-z0-9])[A-Za-z0-9_-]{0,100}?(password|passwd|passphrase|pwd|(?<=[_-])pass|secret|token|(?:api|access|private|account|storage|signing|encryption|shared)[_-]?key|credentials?)["']?(\s*[:=]\s*|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"',;]+))/gi;
 
 /** Words that follow such a name in an ordinary message. */
 const ORDINARY =
@@ -74,21 +74,26 @@ function namesASecret(line: string): boolean {
     }
     if (isPassword && value.length >= 4) return true;
     // `NAME=value`, `some_name = value` and a line that is only `NAME: value`
-    // are settings, whatever the value looks like. `token=value` is only one in
-    // a URL's query: elsewhere it is mostly code or a parser's message.
+    // are settings, whatever the value looks like. So is `clientSecret=value`,
+    // but `token=value` only as a flag or in a URL's query: elsewhere it is
+    // mostly code or a parser's message.
     const name = m[0].slice(0, m[0].indexOf(m[2], m[0].search(/[A-Za-z0-9]/)))
       .replace(/^[^A-Za-z0-9?&]+|["']$/g, "");
     if (IN_CODE.test(value)) continue;
     if (/^[A-Z][A-Z0-9_]*$/.test(name) && m[2] === "=") {
-      if (value.length >= 6 && !/^\d+$/.test(value)) return true;
+      if (value.length >= 6 && !/^\d{1,7}$/.test(value)) return true;
       continue;
     }
     if (value.length < 8) continue;
     if (/\d/.test(value) || quoted !== undefined) return true;
     const alone = /^\s*[A-Z][A-Z0-9_]*: \S+\s*$/.test(line);
     const compound = /[A-Za-z0-9][_-][A-Za-z]/.test(name) && /=/.test(m[2]);
+    const joined = m[2] === "=" &&
+      (!/^token$/i.test(name) || /--token=/i.test(line));
     const inQuery = /^[?&]/.test(m[0]);
-    if ((alone || compound || inQuery) && !/[()]/.test(value)) return true;
+    if ((alone || compound || joined || inQuery) && !/[()]/.test(value)) {
+      return true;
+    }
   }
   return false;
 }

@@ -151,26 +151,32 @@ Deno.test("gh: when the time is over, running calls are told and queued ones nev
   assertEquals(results.every((r) => r.status === "rejected"), true);
 });
 
-Deno.test("gh: the program itself is ended when the time is over", async () => {
-  const killed: string[] = [];
-  let end = (_: { code: number }) => {};
-  const empty = () => new Blob([]).stream();
-  const child = {
-    status: new Promise<{ code: number }>((done) => end = done),
-    stdout: empty(),
-    stderr: empty(),
-    kill: (signal: string) => {
-      killed.push(signal);
-      end({ code: 137 });
-    },
-  };
-  const over = new AbortController();
-  const running = runGh(
-    ["api"],
-    over.signal,
-    () => child as unknown as Deno.ChildProcess,
-  );
-  over.abort();
-  assertEquals((await running).code, 137);
-  assertEquals(killed, ["SIGKILL"]);
+Deno.test("gh: the program itself is ended when the time is over, or was before it started", async () => {
+  for (const before of [false, true]) {
+    const killed: string[] = [];
+    let end = (_: { code: number }) => {};
+    const empty = () => new Blob([]).stream();
+    const child = {
+      status: new Promise<{ code: number }>((done) => end = done),
+      stdout: empty(),
+      stderr: empty(),
+      kill: (signal: string) => {
+        killed.push(signal);
+        end({ code: 137 });
+      },
+    };
+    const over = new AbortController();
+    if (before) over.abort();
+    const running = runGh(
+      ["api"],
+      over.signal,
+      () => child as unknown as Deno.ChildProcess,
+    );
+    over.abort();
+    // Now, not when its own time limit is reached.
+    const atOnce = [...killed];
+    end({ code: 137 });
+    assertEquals((await running).code, 137);
+    assertEquals(atOnce, ["SIGKILL"]);
+  }
 });

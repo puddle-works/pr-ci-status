@@ -27,7 +27,7 @@ const TAIL = 5;
 
 const STAMP = /^\ufeff?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) ?/;
 // deno-lint-ignore no-control-regex
-const LINK = /\x1b\].*?(?:\x07|\x1b\\)/g;
+const LINK = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 // deno-lint-ignore no-control-regex
 const COLOUR = /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]/g;
 const CONTROL =

@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { errorLines, MAX_LINES, readLog, stepOutput } from "./log.ts";
 import { HIDDEN } from "./mask.ts";
 
@@ -289,4 +289,10 @@ Deno.test("log: the tail of the step before, without its Run line, is not taken"
   );
   assertEquals(cut.output[0], "error: from the failed step");
   assertEquals(cut.unsure, false);
+});
+
+Deno.test("log: one very long line of unfinished links is quick", () => {
+  const from = performance.now();
+  readLog("\x1b]".repeat(200_000));
+  assert(performance.now() - from < 1_000);
 });
