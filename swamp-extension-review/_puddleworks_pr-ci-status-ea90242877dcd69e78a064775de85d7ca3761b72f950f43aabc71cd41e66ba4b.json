@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/pr-ci-status",
+  "version": "2026.12.22.3",
+  "reviewedAt": "2026-12-22T16:58:41Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "Uses gh's own login; no token is read, stored or put in an argument. A failed review query is recorded only as unread, without gh's message."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "showPullRequest logs its start with the number and its end with found, through placeholders. No title, author or branch is logged; a test checks it."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "pass",
+      "note": "A failed read of the pull request throws before anything is written. A failed or late review query, checks list or repeat read is said and the rest is answered. One low finding: a failed issue read is answered as not found (C1)."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "pass",
+      "note": "Read the new test bodies: 17 for the summary, 4 for the query, 2 for the recipe, 3 for the method, with success, refusal, lateness and malformed replies. make test: 155 passed."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "Only reads GitHub and writes one record at the end. In a scratch repo with two gh calls hanging it answered in about 7 s and left no process."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "The query's reply is checked with zod and more than 100 reviewers is said. REST replies are typed but not validated, as in the existing methods. Checked live on a public repo; one open pull request agreed with gh pr view."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "The review query gets the stop signal, and the timer is cleared and calls are aborted in finally. No files or cloud resources are made."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "pass",
+      "note": "README and new tests use placeholder names and example.org. The recipe's source link is a loopback address, as in the recipes already published."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "No passthrough. The fields written match PullResultSchema one to one; the tests parse every summary strictly. Cut-off lists are shown by review.more and checks.unread."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "The new pull resource has lifetime infinite and garbageCollection 20, like checks."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "A read-only model: it manages no resource, so create, update and delete do not apply."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "na",
+      "note": "No method changes anything outside its own swamp data."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "showPullRequest alone writes pull, under the name pull; result, branch and checks keep their own names."
+    },
+    {
+      "id": "data-access",
+      "verdict": "na",
+      "note": "No method reads stored data back, and no workflow uses data.latest."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "Model and manifest are both 2026.12.22.3, with an upgrades entry that returns the settings unchanged; the version test covers it."
+    }
+  ]
+}

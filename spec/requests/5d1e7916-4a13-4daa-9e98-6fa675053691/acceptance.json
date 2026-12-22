@@ -1,0 +1,43 @@
+{
+  "criteria": [
+    {
+      "id": "AC1",
+      "tests": [
+        "AC1, AC2, AC3: a merged pull request, whole, with when it was merged and its merge commit",
+        "AC1: open, draft and closed pull requests, never with GitHub's trial merge commit",
+        "review: GitHub's own decision, or the counts where it gives none",
+        "mergeable: worked out at once, after asking again, or not at all",
+        "checks: the verdict check CI on PR gives for the same pull request, and no check by name",
+        "recipe: the agreed show phrases match, with or without a closing mark"
+      ]
+    },
+    {
+      "id": "AC2",
+      "tests": [
+        "AC1, AC2, AC3: a merged pull request, whole, with when it was merged and its merge commit",
+        "recipe: the agreed show phrases match, with or without a closing mark"
+      ]
+    },
+    {
+      "id": "AC3",
+      "tests": [
+        "AC1, AC2, AC3: a merged pull request, whole, with when it was merged and its merge commit",
+        "merged or closed while it was being read: every line says so"
+      ]
+    },
+    {
+      "id": "AC4",
+      "tests": [
+        "AC4: a number that is no pull request and no issue gives no items, for the recipe's own words",
+        "AC4: 0 is no pull request, and GitHub isn't asked",
+        "recipe: the agreed show phrases match, with or without a closing mark"
+      ]
+    },
+    {
+      "id": "AC5",
+      "tests": [
+        "AC5: an issue's number says it is an issue, also when origin has the repository's old name"
+      ]
+    }
+  ]
+}
