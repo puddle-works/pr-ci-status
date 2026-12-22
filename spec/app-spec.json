@@ -1,0 +1,67 @@
+{
+  "apiVersion": "puddleworks.dev/app-spec/v1",
+  "kind": "AppSpec",
+  "name": "pr-ci-status",
+  "title": "PR and CI status and failure diagnosis",
+  "specification": {
+    "purpose": "For a GitHub pull request, or a repository's default branch on its own, answer its state, each check with its result, and for each failed job the failed step, the error lines from its log and a likely cause from a fixed list, without calling a model or changing anything on GitHub.",
+    "inputs": [
+      {
+        "name": "repo",
+        "type": "string",
+        "description": "The GitHub repository, as owner/name.",
+        "required": true
+      },
+      {
+        "name": "number",
+        "type": "integer",
+        "description": "The pull request's number.",
+        "required": true
+      }
+    ],
+    "output": "One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way.",
+    "outOfScope": [
+      "Rerunning jobs, retargeting, merging or commenting",
+      "Waiting for checks to finish (polling)",
+      "Diagnosing with a model"
+    ],
+    "settings": [],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "why did puddle-works/puddleworks-factory pr 151 fail",
+          "answer": "PR 151's state and \"Every check passed.\""
+        },
+        {
+          "phrase": "why did puddle-works/puddleworks-factory pr 205 fail",
+          "answer": "PR 205's state, each failed check, and for each failed job its step, error lines and likely cause, plus whether main fails the same way."
+        },
+        {
+          "phrase": "why is puddle-works/puddleworks-factory main failing",
+          "answer": "The default branch's failed jobs in the latest run of each workflow, each with its step, error lines and likely cause."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "repo",
+          "shape": "repo"
+        },
+        {
+          "name": "number",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "Every check passed."
+    },
+    "recordedBy": "owner",
+    "recordedAt": "2026-12-22T13:08:21.646Z"
+  },
+  "delivery": {
+    "method": "packaged_script"
+  },
+  "source": {
+    "url": "http://127.0.0.1:3002/requests/ce28e98a-4156-41a6-9ec8-d627c86ff7f6",
+    "version": 2,
+    "specHash": "8816361788e8f8b4eaddfcbfefd88e85ae1554d8e0335695fd0fc1a38fa1866d"
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "format": "puddleworks.dev/outcome-spec/v1",
+  "request": {
+    "id": "ce28e98a-4156-41a6-9ec8-d627c86ff7f6",
+    "title": "PR and CI status and failure diagnosis",
+    "initialDescription": "Read PR state, checks and workflow runs across repos, extract failed-step logs and classify the cause. (Links to private sessions left out.)",
+    "currentProcess": "Done by hand today with gh pr checks, gh pr view, gh run list and gh run view --log-failed, and a grep for the error. (Commands from private sessions left out.)",
+    "url": "http://127.0.0.1:3002/requests/ce28e98a-4156-41a6-9ec8-d627c86ff7f6"
+  },
+  "specification": {
+    "version": 2,
+    "problemStatement": "When a pull request's checks fail, I run gh pr checks, gh run view --json jobs and gh run view --log-failed by hand and grep the log for the error, across several repos, to work out why it failed. The same happens when a push to the default branch fails, with no pull request at all.",
+    "desiredOutcome": "A swamp behavior, @puddleworks/pr-ci-status, that for a GitHub pull request answers its state and mergeability, each check with its result, and for each failed job the failed step, the error lines from its log and a cause from a fixed list (format, lint, type check, test, dependency or audit, permission or secret, timeout, other). It explains the failed jobs in the default branch's latest runs the same way, without a pull request. Recipes answer \"why did puddle-works/puddleworks-factory pr 205 fail\" and \"why is puddle-works/puddleworks-factory main failing\" without calling a model.",
+    "scope": {
+      "in": [
+        "A pull request as owner/name and number, read with gh",
+        "State, draft, mergeable and merge state, head SHA",
+        "Every check: name, status and conclusion",
+        "For failed jobs: the failed step, up to 20 log lines matching error patterns with ANSI codes removed, and a cause chosen by fixed patterns",
+        "The latest run on the default branch, to say whether main fails the same way",
+        "The default branch on its own: the latest run of each workflow there, with each failed job explained the same way as for a pull request"
+      ],
+      "out": [
+        "Rerunning jobs, retargeting, merging or commenting",
+        "Waiting for checks to finish (polling)",
+        "Diagnosing with a model"
+      ]
+    },
+    "constraints": [
+      "Read-only on GitHub",
+      "Answered without calling any model",
+      "Never records secret values that appear in logs: lines matching token patterns are masked"
+    ],
+    "assumptions": [
+      "gh is signed in with access to the repository"
+    ],
+    "acceptanceCriteria": [
+      {
+        "id": "AC1",
+        "text": "Asked \"why did puddle-works/puddleworks-factory pr 205 fail\", it answers the PR's state and mergeability, each failed check, and for each failed job the step, error lines and cause"
+      },
+      {
+        "id": "AC2",
+        "text": "A PR whose checks all passed, such as \"why did puddle-works/puddleworks-factory pr 151 fail\", is answered \"Every check passed.\" with its state"
+      },
+      {
+        "id": "AC3",
+        "text": "Checks still running are listed as running, not as failed"
+      },
+      {
+        "id": "AC4",
+        "text": "It says whether the default branch's latest run failed the same job"
+      },
+      {
+        "id": "AC5",
+        "text": "A PR that does not exist is reported as not found"
+      },
+      {
+        "id": "AC6",
+        "text": "It changes nothing on GitHub"
+      },
+      {
+        "id": "AC7",
+        "text": "Asked \"why is puddle-works/puddleworks-factory main failing\", it answers each failed job in the latest run of each workflow on the default branch, with the step, error lines and cause, or \"Every check passed.\" when none failed"
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "why did puddle-works/puddleworks-factory pr 151 fail",
+          "answer": "PR 151's state and \"Every check passed.\""
+        },
+        {
+          "phrase": "why did puddle-works/puddleworks-factory pr 205 fail",
+          "answer": "PR 205's state, each failed check, and for each failed job its step, error lines and likely cause, plus whether main fails the same way."
+        },
+        {
+          "phrase": "why is puddle-works/puddleworks-factory main failing",
+          "answer": "The default branch's failed jobs in the latest run of each workflow, each with its step, error lines and likely cause."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "repo",
+          "shape": "repo"
+        },
+        {
+          "name": "number",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "Every check passed.",
+      "candidateExtensions": [
+        "@webframp/github"
+      ]
+    },
+    "effects": {
+      "kind": "read",
+      "changes": []
+    },
+    "changeSummary": "PR 151 never failed, so PR 205 becomes the failing example and PR 151 the passing one, and the default branch can be asked about on its own."
+  },
+  "agreement": {
+    "agreedBy": {
+      "name": "owner",
+      "email": ""
+    },
+    "agreedAt": "2026-12-22T13:08:21.646Z",
+    "specHash": "8816361788e8f8b4eaddfcbfefd88e85ae1554d8e0335695fd0fc1a38fa1866d"
+  },
+  "participants": [
+    {
+      "role": "outcome_owner",
+      "name": "owner",
+      "email": ""
+    }
+  ],
+  "openQuestions": [],
+  "exportedAt": "2026-12-22T13:08:23.696Z"
+}

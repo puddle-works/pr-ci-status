@@ -1,0 +1,40 @@
+id: a2061b76-a53f-4910-a2d7-76a1878e6e91
+name: "@puddleworks/pr-ci-status"
+description: "For a GitHub pull request, or a repository's default branch on its own, answer its state, each check with its result, and for each failed job the failed step, the error lines from its log and a likely cause from a fixed list, without calling a model or changing anything on GitHub."
+version: 1
+tags:
+  puddle: "true"
+  maxReruns: "5"
+  maxWallClock: "30m"
+
+inputs:
+  type: object
+  properties:
+    repo:
+      type: string
+      description: "The GitHub repository, as owner/name."
+    number:
+      type: integer
+      description: "The pull request's number."
+  required:
+    - repo
+    - number
+
+jobs:
+  - name: main
+    description: "Run pr-ci-status once with the user's inputs."
+    dependsOn: []
+    weight: 0
+    steps:
+      - name: run
+        description: "One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way."
+        dependsOn: []
+        weight: 0
+        allowFailure: false
+        task:
+          type: model_method
+          modelIdOrName: pr-ci-status-model
+          methodName: run
+          inputs:
+            repo: ${{ inputs.repo }}
+            number: ${{ inputs.number }}

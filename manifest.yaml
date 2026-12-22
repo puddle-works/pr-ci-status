@@ -1,0 +1,15 @@
+manifestVersion: 1
+name: "@puddleworks/pr-ci-status"
+version: "2026.12.22.1"
+description: "For a GitHub pull request, or a repository's default branch on its own, answer its state, each check with its result, and for each failed job the failed step, the error lines from its log and a likely cause from a fixed list, without calling a model or changing anything on GitHub."
+repository: "https://github.com/puddle-works/pr-ci-status"
+license: MIT
+visibility: private
+additionalFiles:
+  - README.md
+  - LICENSE
+  - pr-ci-status.app-definition.json
+models:
+  - pr_ci_status.ts
+workflows:
+  - workflow-pr-ci-status.yaml
