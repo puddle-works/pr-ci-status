@@ -26,7 +26,7 @@ const FORMAT = "\ufeff" + stamped("2026-12-10T14:59:19.000Z", [
   "shell: /usr/bin/bash -e {0}",
   "##[endgroup]",
   "",
-  "\x1b[1mfrom\x1b[0m /home/runner/work/widgets/widgets/notes.json:",
+  "\x1b[1mfrom\x1b[0m /work/widgets/notes.json:",
   "82 | -}",
   "   | \\ No newline at end of file",
   "\x1b[0m\x1b[1m\x1b[31merror\x1b[0m: Found 1 not formatted file in 143 files",
@@ -47,7 +47,7 @@ Deno.test("log: the failed step's command and output are cut out of the job's lo
   );
   assertEquals(cut.command, ["deno fmt --check"]);
   assertEquals(cut.output, [
-    "from /home/runner/work/widgets/widgets/notes.json:",
+    "from /work/widgets/notes.json:",
     "82 | -}",
     "   | \\ No newline at end of file",
     "error: Found 1 not formatted file in 143 files",

@@ -3,7 +3,11 @@
  *
  * For a GitHub pull request, or a repository's default branch on its own, answer its state, each check with its result, and for each failed job the failed step, the error lines from its log and a likely cause from a fixed list, without calling a model or changing anything on GitHub.
  *
- * Output: One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way.
+ * Output: one record per question. It holds the state, every check with its
+ * result, and for each failed job the failed step, up to 20 error lines
+ * without colour codes, a likely cause, and whether the default branch's
+ * latest run failed the same job. A line that looks like it holds a secret is
+ * hidden. The README says the rest.
  *
  * Out of scope:
  * - Rerunning jobs, retargeting, merging or commenting
@@ -35,7 +39,7 @@ export const RunArgsSchema = z.object({
 export type RunArgs = z.infer<typeof RunArgsSchema>;
 
 /**
- * One run's result. One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way.
+ * One answer about a pull request: its state, its checks and each failed job.
  */
 export const ResultSchema = z.object({
   args: RunArgsSchema,
@@ -89,7 +93,7 @@ export const model = {
   resources: {
     result: {
       description:
-        "One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way.",
+        "One record per question about a pull request: its state, every check with its result, and for each failed job the failed step, its error lines, a likely cause and whether the default branch's latest run failed the same job.",
       schema: ResultSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,

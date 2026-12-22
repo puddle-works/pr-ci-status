@@ -45,7 +45,11 @@ const LINES: Array<[Cause, RegExp]> = [
   ],
   [
     "permission or secret",
-    /\bresource not accessible\b|\bbad credentials\b|\bpermission\b.*\bdenied\b|\bpermission denied\b|\baccess denied\b|\bunauthori[sz]ed\b|\bforbidden\b|\b(?:HTTP|status|code)\W{0,3}(?:401|403)\b|\bcould not read (?:Username|Password)\b|\bauthentication (?:failed|required)\b|\binput required and not supplied: \S*(?:token|key|secret|password)|\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b.*\b(?:not set|is empty|is required|missing)\b|\bset (?:the )?[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b|\bcredentials?\b.*\b(?:revoked|expired|invalid|missing|not configured)\b/i,
+    /\bresource not accessible\b|\bbad credentials\b|\bpermission\b.*\bdenied\b|\bpermission denied\b|\baccess denied\b|\bunauthori[sz]ed\b|\bforbidden\b|\b(?:HTTP|status|code)\W{0,3}(?:401|403)\b|\bcould not read (?:Username|Password)\b|\bauthentication (?:failed|required)\b/i,
+  ],
+  [
+    "permission or secret",
+    /\binput required and not supplied: \S*(?:token|key|secret|password)|\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b.*\b(?:not set|is empty|is required|missing)\b|\bset (?:the )?[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\b|\bcredentials?\b.*\b(?:revoked|expired|invalid|missing|not configured)\b/i,
   ],
   [
     "lint",
