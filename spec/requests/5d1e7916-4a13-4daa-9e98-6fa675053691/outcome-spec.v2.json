@@ -1,0 +1,104 @@
+{
+  "format": "puddleworks.dev/outcome-spec/v1",
+  "request": {
+    "id": "5d1e7916-4a13-4daa-9e98-6fa675053691",
+    "title": "Recipe wanted: show me PR 4",
+    "initialDescription": "show me PR 4\n\npuddlerouter had no recipe or allowlisted extension that could answer it.",
+    "currentProcess": "",
+    "url": "http://127.0.0.1:3002/requests/5d1e7916-4a13-4daa-9e98-6fa675053691"
+  },
+  "specification": {
+    "version": 2,
+    "problemStatement": "To see where a PR stands I run gh pr view by hand in the repo I am working in, or open it on GitHub, and piece together its state, branches, reviews and checks.",
+    "desiredOutcome": "A new method in @puddleworks/pr-ci-status that, for one PR in the current repo, summarises its title, author, state, branches, review decision, mergeability, size and overall check verdict. A recipe in the same extension answers \"show me PR 4\" without calling a model.",
+    "scope": {
+      "in": [
+        "One PR by number in the GitHub repo of the working directory's origin remote",
+        "Title, author, state (open, draft, merged, closed), head and base branch, head SHA, review decision, mergeability, files changed with additions and deletions, and link",
+        "The review decision is GitHub's own: approved, changes requested or review required. Where GitHub gives none, the answer says so and counts the latest approvals and change requests",
+        "A merged or closed PR says that in place of its mergeability",
+        "The overall check verdict (passed, failed, running or none) as one line, by the same rules as \"check CI on PR 9\": a cancelled check counts as failed, and any pending check makes it running. It says so when every check was skipped or the checks could not all be read"
+      ],
+      "out": [
+        "Per-check detail (request #14 checks CI on a PR)",
+        "The diff itself and review comments",
+        "Merging, commenting or changing the PR (request #84 covers guarded merge)",
+        "Any change to what @puddleworks/pr-ci-status already answers"
+      ]
+    },
+    "constraints": [
+      "Read-only: it changes nothing but its own swamp data. The review decision comes from one fixed GitHub query that can only read",
+      "Answered without calling any model",
+      "GitHub access uses the existing gh login; no token value is ever recorded"
+    ],
+    "assumptions": [
+      "The phrase is typed in a checkout whose origin remote is on GitHub"
+    ],
+    "acceptanceCriteria": [
+      {
+        "id": "AC1",
+        "text": "Asked \"show me PR 4\", it answers PR 4's title, author, state, head and base branch, head SHA, review decision, mergeability, files changed with additions and deletions, overall check verdict and link"
+      },
+      {
+        "id": "AC2",
+        "text": "Asked \"show me PR 159\", it does the same for PR 159"
+      },
+      {
+        "id": "AC3",
+        "text": "A merged PR shows when it was merged and its merge commit"
+      },
+      {
+        "id": "AC4",
+        "text": "When the PR number does not exist in the repo, the answer is \"That PR was not found in this repo.\""
+      },
+      {
+        "id": "AC5",
+        "text": "When the number is an issue in the repo, not a PR, the answer says so: \"4 is an issue, not a PR.\""
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "show me PR 4",
+          "answer": "PR 4's title, author, state, branches, head SHA, review decision, mergeability, size, overall check verdict and link."
+        },
+        {
+          "phrase": "show me PR 159",
+          "answer": "The same summary for PR 159 in the current repo."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "pr",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "That PR was not found in this repo.",
+      "candidateExtensions": [
+        "@puddleworks/pr-ci-status"
+      ]
+    },
+    "effects": {
+      "kind": "read",
+      "changes": []
+    },
+    "changeSummary": "The method and its recipe go into @puddleworks/pr-ci-status, which already reads a PR's checks; the review decision, check verdict, merged PRs and issue numbers are spelled out."
+  },
+  "agreement": {
+    "agreedBy": {
+      "name": "owner",
+      "email": ""
+    },
+    "agreedAt": "2026-12-22T16:42:17.583Z",
+    "specHash": "3ec2d0cb65e50ff6c8af3a1d93610000257d45b29ecb07515616ee1fc8698428"
+  },
+  "participants": [
+    {
+      "role": "outcome_owner",
+      "name": "owner",
+      "email": ""
+    }
+  ],
+  "openQuestions": [],
+  "exportedAt": "2026-12-22T16:42:19.043Z"
+}
