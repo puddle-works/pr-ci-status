@@ -1,0 +1,34 @@
+id: 4ff5c7c8-c573-456b-856c-8ae04d840edf
+name: "@puddleworks/pr-ci-status-recipe"
+description: "Say why a GitHub pull request's checks failed, without calling a model."
+version: 1
+tags:
+  puddle: "true"
+  maxReruns: "5"
+  maxWallClock: "5m"
+  puddlerouterRecipe: '{"id":"pr-ci-status","extension":"@puddleworks/pr-ci-status","pattern":"why did ([\\w.-]+/[\\w.-]*[\\w-]) pr (\\d+) fail(?: ?[?.!]+)?","dataName":"result","inputs":{"repo":{"capture":1,"as":"repo"},"number":{"capture":2,"as":"int"}},"each":{"path":"items","line":"{text}"},"template":"{lines}","empty":"Every check passed.","source":{"url":"http://127.0.0.1:3002/requests/ce28e98a-4156-41a6-9ec8-d627c86ff7f6","version":2}}'
+
+inputs:
+  type: object
+  properties:
+    repo:
+      type: string
+      description: "The GitHub repository, as owner/name."
+    number:
+      type: integer
+      description: "The pull request's number."
+  required:
+    - repo
+    - number
+
+jobs:
+  - name: main
+    steps:
+      - name: run
+        task:
+          type: model_method
+          modelIdOrName: pr-ci-status-model
+          methodName: run
+          inputs:
+            repo: ${{ inputs.repo }}
+            number: ${{ inputs.number }}

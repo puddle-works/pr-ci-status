@@ -1,0 +1,29 @@
+id: c7efa5ce-b3c4-4e6a-8ec5-e637e7615532
+name: "@puddleworks/branch-ci-status-recipe"
+description: "Say why a GitHub repository's default branch is failing, without calling a model."
+version: 1
+tags:
+  puddle: "true"
+  maxReruns: "5"
+  maxWallClock: "5m"
+  puddlerouterRecipe: '{"id":"branch-ci-status","extension":"@puddleworks/pr-ci-status","pattern":"why is ([\\w.-]+/[\\w.-]*[\\w-]) main failing(?: ?[?.!]+)?","dataName":"branch","inputs":{"repo":{"capture":1,"as":"repo"}},"each":{"path":"items","line":"{text}"},"template":"{lines}","empty":"Every check passed.","source":{"url":"http://127.0.0.1:3002/requests/ce28e98a-4156-41a6-9ec8-d627c86ff7f6","version":2}}'
+
+inputs:
+  type: object
+  properties:
+    repo:
+      type: string
+      description: "The GitHub repository, as owner/name."
+  required:
+    - repo
+
+jobs:
+  - name: main
+    steps:
+      - name: explain
+        task:
+          type: model_method
+          modelIdOrName: pr-ci-status-model
+          methodName: explainDefaultBranch
+          inputs:
+            repo: ${{ inputs.repo }}

@@ -1,0 +1,128 @@
+/**
+ * Tests for the one way to GitHub, with a stand-in for gh.
+ *
+ * @module
+ */
+import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
+import { type Ended, reader } from "./gh.ts";
+
+const ended = (over: Partial<Ended> = {}): Ended => ({
+  code: 0,
+  stdout: "{}",
+  stderr: "",
+  timedOut: false,
+  ...over,
+});
+
+Deno.test("gh: every call is a GET through gh api (AC6)", async () => {
+  const calls: string[][] = [];
+  const get = reader((args) => {
+    calls.push(args);
+    return Promise.resolve(ended());
+  });
+  await get("repos/example-owner/widgets/pulls/1");
+  await get("repos/example-owner/widgets/actions/jobs/2/logs");
+  assertEquals(calls, [
+    ["api", "--method", "GET", "repos/example-owner/widgets/pulls/1"],
+    [
+      "api",
+      "--method",
+      "GET",
+      "repos/example-owner/widgets/actions/jobs/2/logs",
+      "--allow-escape-sequences",
+    ],
+  ]);
+});
+
+Deno.test("gh: nothing else in the extension starts a program (AC6)", async () => {
+  const models = new URL("../", import.meta.url);
+  const starts: string[] = [];
+  for (const dir of [models, new URL("_lib/", models)]) {
+    for await (const { name, isFile } of Deno.readDir(dir)) {
+      if (!isFile || !name.endsWith(".ts") || name.endsWith("_test.ts")) {
+        continue;
+      }
+      const text = await Deno.readTextFile(new URL(name, dir));
+      if (/Deno\.(?:Command|run)\b|\bfetch\(|node:/.test(text)) {
+        starts.push(name);
+      }
+    }
+  }
+  assertEquals(starts, ["gh.ts"]);
+});
+
+Deno.test("gh: only paths of a repository are read", async () => {
+  const get = reader(() => Promise.reject(new Error("must not run")));
+  for (
+    const path of ["graphql", "--method=POST", "repos/x", "/repos/a/b", "user"]
+  ) {
+    await assertRejects(() => get(path), Error, "Not a path");
+  }
+});
+
+Deno.test("gh: an older gh that doesn't know the log flag is asked without it, once", async () => {
+  const calls: string[][] = [];
+  const get = reader((args) => {
+    calls.push(args);
+    return Promise.resolve(
+      args.includes("--allow-escape-sequences")
+        ? ended({ code: 1, stderr: "unknown flag: --allow-escape-sequences" })
+        : ended({ stdout: "log" }),
+    );
+  });
+  const path = "repos/example-owner/widgets/actions/jobs/2/logs";
+  assertEquals(await get(path), { ok: true, text: "log" });
+  assertEquals(await get(path), { ok: true, text: "log" });
+  assertEquals(calls.map((c) => c.length), [5, 4, 4]);
+});
+
+Deno.test("gh: a status is answered, not thrown", async () => {
+  const get = reader(() =>
+    Promise.resolve(ended({ code: 1, stderr: "gh: Not Found (HTTP 404)" }))
+  );
+  assertEquals(await get("repos/example-owner/widgets/pulls/9"), {
+    ok: false,
+    status: 404,
+    message: "gh: Not Found (HTTP 404)",
+  });
+});
+
+Deno.test("gh: what stops every call is an error in plain words", async () => {
+  const cases: Array<[Partial<Ended>, string]> = [
+    [
+      { code: 4, stderr: "To get started, run: gh auth login" },
+      "not signed in",
+    ],
+    [{ code: 1, stderr: "gh: Bad credentials (HTTP 401)" }, "not signed in"],
+    [
+      { code: 1, stderr: "gh: API rate limit exceeded for user (HTTP 403)" },
+      "rate limit",
+    ],
+    [{ code: 1, stderr: "error connecting to api.github.com" }, "connecting"],
+    [{ code: 1, stderr: "" }, "no reason"],
+    [{ code: 137, timedOut: true }, "within 8 seconds"],
+  ];
+  for (const [over, says] of cases) {
+    const get = reader(() => Promise.resolve(ended(over)));
+    await assertRejects(
+      () => get("repos/example-owner/widgets"),
+      Error,
+      says,
+    );
+  }
+});
+
+Deno.test("gh: at most eight calls run at once", async () => {
+  let running = 0;
+  let most = 0;
+  const get = reader(async () => {
+    most = Math.max(most, ++running);
+    await new Promise((r) => setTimeout(r, 1));
+    running--;
+    return ended();
+  });
+  await Promise.all(
+    Array.from({ length: 30 }, (_, i) => get(`repos/a/b/pulls/${i}`)),
+  );
+  assertEquals(most, 8);
+});

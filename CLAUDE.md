@@ -113,6 +113,55 @@ Anything on this list, or anything beyond the purpose above, needs a new
 spec. Do not add it here, and do not add permissions or secrets the
 settings above do not name.
 
+## How it is built
+
+- `_lib/gh.ts`: the one way to GitHub. `_lib/github.ts`: what the answers say.
+- `_lib/log.ts`, `_lib/mask.ts`, `_lib/cause.ts`: reading a log. Their patterns
+  have two lists of tests, what must match and what must not: add to both.
+- Tests use a stand-in for GitHub and made-up names, never live calls.
+
+A web UI is Preact rendered on the server, written with `h()` in `.ts`,
+  because the swamp registry rejects `.tsx`. Capture's page works this way
+  ([ADR-006][ui]).
+
+[adr]: https://github.com/puddle-works/puddleworks-apps/blob/main/docs/adr/ADR-004-one-repo-per-puddle.md
+[ui]: https://github.com/puddle-works/puddleworks-capture/blob/main/docs/adr/ADR-006-preact-on-the-server.md
+
+<!-- BEGIN puddleworks-factory app section -->
+# pr-ci-status
+
+PR and CI status and failure diagnosis. Built by puddleworks-factory from the app spec `pr-ci-status`;
+the specification below was agreed before it was handed over.
+
+Spec: [where it was agreed](http://127.0.0.1:3002/requests/ce28e98a-4156-41a6-9ec8-d627c86ff7f6), version 2, hash `8816361788e8f8b4eaddfcbfefd88e85ae1554d8e0335695fd0fc1a38fa1866d`.
+
+## Bounded purpose
+
+For a GitHub pull request, or a repository's default branch on its own, answer its state, each check with its result, and for each failed job the failed step, the error lines from its log and a likely cause from a fixed list, without calling a model or changing anything on GitHub.
+
+## Inputs (the run form)
+
+- `repo` (string, required) — The GitHub repository, as owner/name.
+- `number` (integer, required) — The pull request's number.
+
+## Settings (set once per model instance)
+
+None.
+
+## Output
+
+One record per run: the pull request's state, draft flag, mergeability, merge state and head SHA; every check with its status and conclusion; for each failed job the failed step, up to 20 error lines with colour codes removed and token-like lines masked, and one cause (format, lint, type check, test, dependency or audit, permission or secret, timeout, other); and whether the same job failed in that workflow's latest finished run on the default branch. A merged or closed pull request says so and leaves mergeability out. Running checks are listed as running. A log GitHub no longer keeps is said to be gone. A pull request that does not exist is reported as not found. A second method answers for the default branch on its own: the latest run of each workflow there, with each failed job explained the same way.
+
+## Out of scope
+
+- Rerunning jobs, retargeting, merging or commenting
+- Waiting for checks to finish (polling)
+- Diagnosing with a model
+
+Anything on this list, or anything beyond the purpose above, needs a new
+spec. Do not add it here, and do not add permissions or secrets the
+settings above do not name.
+
 ## Finishing the draft
 
 1. Replace the `run` stub in `extensions/models/pr_ci_status.ts` with the
@@ -140,10 +189,10 @@ These phrases were agreed for this app:
 - "why did puddle-works/puddleworks-factory pr 205 fail": PR 205's state, each failed check, and for each failed job its step, error lines and likely cause, plus whether main fails the same way.
 - "why is puddle-works/puddleworks-factory main failing": The default branch's failed jobs in the latest run of each workflow, each with its step, error lines and likely cause.
 
-No recipe was drafted, so they don't reach it yet. The phrase "why is puddle-works/puddleworks-factory main failing" doesn't show where the piece "number" goes.
-
-If the app can answer them with one method after all, write
-`workflows/workflow-pr-ci-status-recipe.yaml` by hand, list it in `manifest.yaml` and
-label the manifest `puddlerouter-recipe`. Readiness then checks it.
+Two recipes answer them, written by hand because the third phrase has no
+number: `workflows/workflow-pr-ci-status-recipe.yaml` calls `run`, and
+`workflows/workflow-branch-ci-status-recipe.yaml` calls `explainDefaultBranch`.
+The manifest is labelled `effects-read`, so the router answers without asking:
+keep every call to GitHub a GET, in `extensions/models/_lib/gh.ts`.
 
 <!-- END puddleworks-factory app section -->

@@ -9,8 +9,8 @@ import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { assertSpyCallArgs, stub } from "jsr:@std/testing@1.0.21/mock";
 import {
   behaviour,
+  BranchResultSchema,
   type GlobalArgs,
-  GlobalArgsSchema,
   model,
   ResultSchema,
   RunArgsSchema,
@@ -82,4 +82,26 @@ Deno.test("run writes one result resource with the arguments it ran with", async
   assertEquals(writes[0].specName, "result");
   assertEquals(writes[0].data.args, args);
   assertEquals(ResultSchema.safeParse(writes[0].data).success, true);
+});
+
+Deno.test("explainDefaultBranch writes one branch resource with the repo it was asked about", async () => {
+  using explain = stub(
+    behaviour,
+    "explainDefaultBranch",
+    () => Promise.resolve([]),
+  );
+  const writes: Array<{ specName: string; data: Record<string, unknown> }> = [];
+  await model.methods.explainDefaultBranch.execute(
+    { repo: "example-owner/widgets" },
+    {
+      globalArgs: SETTINGS,
+      writeResource: (specName, name, data) => {
+        writes.push({ specName, data });
+        return Promise.resolve({ name });
+      },
+    },
+  );
+  assertSpyCallArgs(explain, 0, [{ repo: "example-owner/widgets" }]);
+  assertEquals(writes.map((w) => w.specName), ["branch"]);
+  assertEquals(BranchResultSchema.safeParse(writes[0].data).success, true);
 });
