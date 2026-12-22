@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/pr-ci-status",
+  "version": "2026.12.22.2",
+  "reviewedAt": "2026-12-22T15:33:14Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "origin.ts still lets only owner/name out and drops git's stderr. The stricter login part refuses addresses whose real host is elsewhere (C4 fixed); 320 GitHub address forms, many with logins, read as before."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "carried from round 1: listChecks logs one info line at entry (number) and one at completion (verdict), with placeholders and nothing from GitHub or git."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "pass",
+      "note": "carried from round 1: Missing git, git over 2 s and gh over 7 s each gave a plain error before any write. An unknown PR, 0 and a non-GitHub origin give a sentence."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "pass",
+      "note": "129 tests pass. 13 mutations of the C1 to C4 fixes each made a test fail. C3 fixed: runGit is private, and exporting it fails a test. Round 1's count of mutations was corrected to 13 caught, 1 not (C3). No test has a middle run's check still running (low D1)."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "carried from round 1: Read-only; one write at the end, a new version of its own checks resource on each run."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "C2 fixed: a middle run's skipped, neutral or action_required check no longer hides an older failure. 30,000 random cases gave no pass with anything pending or unread. Low D1: a failure being tried again in a middle run is counted as failed so far."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "carried from round 1: Hanging stand-ins for git and gh were stopped at 2 s and 7 s and left no process."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "pass",
+      "note": "The added lines hold example names and example.org only; no home paths or credentials. The module comment now names all three methods and the git call (C5 fixed). Low D2: one README sentence is loose about three runs."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "C1 fixed: checks has unread, a list of what was not fully read, empty when all was. It is set on every path, asserted for unread lists and for more than 1000 checks, and all written fields match the strict schema."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "carried from round 1: checks: lifetime infinite, garbageCollection 20, like the other two."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "carried from round 1: Read-only questions; no resource lifecycle to manage."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "na",
+      "note": "carried from round 1: No method changes anything outside swamp's own data."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "carried from round 1: result, branch and checks: one spec and one name for each method, none shared."
+    },
+    {
+      "id": "data-access",
+      "verdict": "na",
+      "note": "carried from round 1: No method reads stored data back."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "carried from round 1: Model and manifest are both 2026.12.22.2 with an upgrades entry that changes nothing; settings are unchanged. Read and covered by a test; no old instance was upgraded."
+    }
+  ]
+}

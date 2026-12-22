@@ -1,0 +1,62 @@
+{
+  "criteria": [
+    {
+      "id": "AC1",
+      "tests": [
+        "AC1, AC2: every check with its state and link, failed first, with the verdict and the full SHA",
+        "listChecks looks in the current folder's repository",
+        "recipe: the agreed check phrases match, with or without a closing mark"
+      ],
+      "manual": [
+        {
+          "check": "Ran the check-ci recipe's workflow in a throwaway swamp repo from a checkout folder of the public puddlerouter repo with number 9: 4 checks with links, 'all passed (4 checks)' and the full head SHA.",
+          "by": "independent reviewer",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "AC2",
+      "tests": [
+        "AC1, AC2: every check with its state and link, failed first, with the verdict and the full SHA",
+        "recipe: the agreed check phrases match, with or without a closing mark"
+      ],
+      "manual": [
+        {
+          "check": "Ran the same workflow from a subfolder of a checkout of the public puddleworks-factory repo with number 159: 'all passed (1 check)', its link and the full head SHA.",
+          "by": "independent reviewer",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "AC3",
+      "tests": [
+        "AC3: anything pending makes it still running, never passed",
+        "AC3: a run in progress whose only check so far passed is still running",
+        "replaced runs: what is left of an older run"
+      ]
+    },
+    {
+      "id": "AC4",
+      "tests": [
+        "AC4: no checks is no items, for the recipe's own words",
+        "recipe: the agreed check phrases match, with or without a closing mark",
+        "a list that isn't read is said, and never taken for passed or for no checks"
+      ]
+    },
+    {
+      "id": "AC5",
+      "tests": [
+        "AC5: an unknown pull request, or repository, is said to be not found"
+      ],
+      "manual": [
+        {
+          "check": "Ran the workflow for puddleworks-factory with numbers 9 and 0: 'Pull request N was not found in puddle-works/puddleworks-factory.', no error.",
+          "by": "independent reviewer",
+          "passed": true
+        }
+      ]
+    }
+  ]
+}
